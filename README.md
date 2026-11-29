@@ -86,7 +86,30 @@ xd/GDR `button` + `player` fields are preserved. PAM2 stores an optional channel
 
 ---
 
-## Timing accuracy (v2.4 — “as frame-perfect as hardware allows”)
+## OLED menu (v2.5 — website optional)
+
+The **128×64 SSD1306** + buttons **UP/DN/SEL** (GPIO **32/33/34**) can do everything the web UI / JSON API can. Long-press **SEL** = back. Hold **UP/DN** while editing numbers for auto-repeat. Redraws throttle during playback so the µs press scheduler stays free; OLED changes write `/peko.cfg` and push live status over WebSocket `:81`.
+
+```
+Peko Menu
+├─ Status          live attempt / frame% / sync / Wlat
+├─ Macros          browse SD /macros → Load / Start / Info / Delete
+├─ Playback        Start · Arm · Pause · Resume · Stop
+├─ Sync            Wireless|Light|Both · optical · thr+bar · Wlat
+├─ Calibrate       run CH0–2 · lead µs · release lead · kick-hold
+├─ Practice        start% · end% · slow-mo · precise sched
+├─ Test            fire CH0–2 · duration ms
+├─ Mapping         Plat/2P preset · per-channel P1/P2 + J/L/R
+├─ Stats           attempts / best / presses / calib μ±σ
+├─ Wi-Fi / BLE     SoftAP|STA · IP · mDNS · scan+OSK password · BLE adv
+└─ System          save/load cfg · factory reset · FW 2.5.0
+```
+
+Wi-Fi password entry uses an on-screen keyboard (SEL types, OK joins, long-SEL cancels). You can still write `/wifi.cfg` on the SD if you prefer.
+
+Mockups: ![home](docs/oled/home.png) · ![status](docs/oled/status.png) · ![macros](docs/oled/macros.png) · ![sync](docs/oled/sync.png) · ![calib](docs/oled/calib.png) · ![wifi](docs/oled/wifi-kb.png)
+
+## Timing accuracy (v2.4+ — “as frame-perfect as hardware allows”)
 
 Truly frame-perfect physical presses are **not** possible: Adafruit #412 solenoids + MOSFET drive still jitter by a few milliseconds. At **240 FPS**, one frame is **4.17 ms**, so **±1 frame** (~±4 ms) after calibration is a realistic best case; uncalibrated or cold coils are often **±2 frames**.
 

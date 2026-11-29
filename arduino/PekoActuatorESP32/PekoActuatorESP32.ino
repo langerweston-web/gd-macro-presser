@@ -18,7 +18,7 @@
  * Web UI: SoftAP "PekoActuator" / pass "pekopeko"  →  http://192.168.4.1
  *         or STA if /wifi.cfg on SD contains ssid/pass (mDNS pekopresser.local).
  *         Serves polished PWA from SD /www (copy from web/dist or data/www).
- *         JSON API + CORS + WebSocket status on :81. UDP 42150. BLE GATT sync.
+ *         JSON API + CORS + WebSocket status on :81. Full OLED menu (v2.5) mirrors web UI. UDP 42150. BLE GATT sync.
  */
 
 #include <Arduino.h>
@@ -134,10 +134,15 @@ const char* const PAGE_TITLE[PAGE_COUNT] = {
   "Status", "Macros", "Test", "Map", "Duration",
   "Latency", "Practice", "Stats", "Control"
 };
-uint8_t g_page = PAGE_STATUS, g_editCh = 0, g_pracField = 0;
+uint8_t g_page = 0, g_editCh = 0, g_pracField = 0; // g_page unused (OLED menu owns nav)
 bool g_dirty = true;
+bool g_wsPushNow = false;
+bool g_bleEnabled = true;
 uint8_t g_btnPrev = 0x07;
 unsigned long g_btnMs = 0;
+unsigned long g_testReleaseAt = 0;
+uint8_t g_testCh = 0;
+const char* FIRMWARE_VERSION = "2.5.0";
 
 struct CfgBlob {
   char magic[4]; // CFG5 (CFG4 still loadable)
@@ -958,173 +963,75 @@ const char* btnName(uint8_t b) {
   switch (b) { case 2: return "L"; case 3: return "R"; default: return "J"; }
 }
 
-void drawScreen() {
-  u8g2.firstPage();
-  do {
-    u8g2.setFont(u8g2_font_5x8_tr);
-    u8g2.setCursor(0, 8); u8g2.print('>'); u8g2.print(PAGE_TITLE[g_page]);
-    u8g2.drawHLine(0, 9, 128);
-    u8g2.setCursor(0, 20);
-    switch (g_page) {
-      case PAGE_STATUS:
-        u8g2.print(F("WiFi+USB ")); u8g2.print(g_hostConnected?F("Host"):F("--"));
-        u8g2.setCursor(0, 30); u8g2.print(F("H:")); u8g2.print(g_hostMacro);
-        u8g2.setCursor(0, 40); u8g2.print(F("L:")); u8g2.print(g_localMacro[0]?g_localMacro:"-");
-        u8g2.setCursor(0, 50); u8g2.print(F("F:")); u8g2.print(g_hostFrame);
-        u8g2.print(F(" P:")); u8g2.print(g_pressCount);
-        u8g2.setCursor(0, 60);
-        if (g_waitingFlash) u8g2.print(F("Wait flash"));
-        else if (g_bleConnected) u8g2.print(F("BLE ok"));
-        else u8g2.print(g_playMode==MODE_STANDALONE?F("Solo"):g_playMode==MODE_HOST_SYNC?F("Sync"):(g_sdOk?F("ESP32 SD"):F("No SD")));
-        break;
-      case PAGE_MACROS:
-        if (!g_sdOk) { u8g2.print(F("No SD")); break; }
-        if (!g_fileCount) { u8g2.print(F("Empty /macros")); break; }
-        for (uint8_t i = 0; i < g_fileCount && i < 4; i++) {
-          uint8_t idx = (g_fileSel + i) % g_fileCount;
-          u8g2.setCursor(0, 20 + i * 10);
-          u8g2.print(idx == g_fileSel ? '>' : ' ');
-          u8g2.print(g_files[idx]);
-        }
-        break;
-      case PAGE_TEST:
-        u8g2.print(F("Up/Dn CH ")); u8g2.print(g_editCh);
-        u8g2.setCursor(0, 35); u8g2.print(F("Sel = test"));
-        break;
-      case PAGE_MAP:
-        u8g2.print(g_preset==1?F("2P"):g_preset==0?F("Plat"):F("Custom"));
-        for (uint8_t ch = 0; ch < 3; ch++) {
-          u8g2.setCursor(0, 30 + ch * 10);
-          u8g2.print(ch == g_editCh ? '>' : ' ');
-          u8g2.print('C'); u8g2.print(ch); u8g2.print('=');
-          u8g2.print(g_mapP2[ch]?F("P2"):F("P1"));
-          u8g2.print(btnName(g_mapBtn[ch]));
-        }
-        break;
-      case PAGE_DURATION:
-        u8g2.print(F("Dur ")); u8g2.print(g_pressDurationMs); u8g2.print(F(" ms"));
-        break;
-      case PAGE_LAT:
-        u8g2.print(F("CH")); u8g2.print(g_editCh); u8g2.print(F(" lead "));
-        u8g2.print(g_sched.leadUs[g_editCh] / 1000); u8g2.print(F("ms"));
-        u8g2.setCursor(0, 30);
-        if (g_sched.lastCalib.ok && g_sched.lastCalib.ch == g_editCh) {
-          u8g2.print(F("μ=")); u8g2.print(g_sched.lastCalib.meanUs / 1000.0f, 1);
-          u8g2.print(F(" σ=")); u8g2.print(g_sched.lastCalib.stdUs / 1000.0f, 2);
-          u8g2.print(F("ms"));
-        } else {
-          u8g2.print(F("kick ")); u8g2.print(g_sched.kickMs);
-          u8g2.print(F(" hold ")); u8g2.print(g_sched.holdDuty);
-        }
-        u8g2.setCursor(0, 45);
-        u8g2.print(g_usePreciseSched ? F("Precise ON") : F("Precise OFF"));
-        if (g_sched.clockSynced) { u8g2.print(F(" CLK")); }
-        break;
-      case PAGE_PRACTICE:
-        u8g2.print(F("Range ")); u8g2.print(g_pracStartPct); u8g2.print('%');
-        u8g2.print('-'); u8g2.print(g_pracEndPct); u8g2.print('%');
-        u8g2.setCursor(0, 30); u8g2.print(F("Slow x"));
-        u8g2.print(g_slowMo, 2);
-        u8g2.setCursor(0, 40); u8g2.print(F("Fld ")); u8g2.print(g_pracField);
-        u8g2.print(F(" Opt ")); u8g2.print(g_opticalEnabled?F("ON"):F("OFF"));
-        u8g2.setCursor(0, 50);
-        u8g2.print(F("Sync "));
-        if (g_syncMode==SYNC_WIRELESS) u8g2.print(F("WiFi"));
-        else if (g_syncMode==SYNC_LIGHT) u8g2.print(F("Light"));
-        else u8g2.print(F("Both"));
-        u8g2.print(F(" Wlat ")); u8g2.print(g_wirelessLatencyMs);
-        break;
-      case PAGE_STATS:
-        u8g2.print(F("Att ")); u8g2.print(g_attempts);
-        u8g2.setCursor(0, 30); u8g2.print(F("Best ")); u8g2.print(g_bestPercent); u8g2.print('%');
-        u8g2.setCursor(0, 40); u8g2.print(F("CH "));
-        u8g2.print(g_chPresses[0]); u8g2.print('/');
-        u8g2.print(g_chPresses[1]); u8g2.print('/');
-        u8g2.print(g_chPresses[2]);
-        u8g2.setCursor(0, 55); u8g2.print(F("Last ")); u8g2.print(g_lastPercent); u8g2.print('%');
-        break;
-      case PAGE_CTRL:
-        u8g2.print(F("Up=PAUSE Dn=RESUME"));
-        u8g2.setCursor(0, 30); u8g2.print(F("Sel=STOP"));
-        u8g2.setCursor(0, 45); u8g2.print(F("Status Sel=START"));
-        break;
-    }
-  } while (u8g2.nextPage());
-  g_dirty = false;
+
+void notifyUi() {
+  g_dirty = true;
+  g_wsPushNow = true;
 }
 
-void handleButtons() {
-  unsigned long now = millis();
-  if (now - g_btnMs < 35) return;
-  uint8_t cur = 0;
-  if (digitalRead(PIN_BTN_UP)==LOW) cur |= 1;
-  if (digitalRead(PIN_BTN_DOWN)==LOW) cur |= 2;
-  if (digitalRead(PIN_BTN_SEL)==LOW) cur |= 4;
-  uint8_t pressed = cur & ~g_btnPrev;
-  g_btnPrev = cur;
-  if (!pressed) return;
-  g_btnMs = now;
+void notifyConfigChanged() {
+  saveConfig();
+  notifyUi();
+}
 
-  if (pressed & 1) {
-    if (g_page == PAGE_MACROS && g_fileCount) g_fileSel = (g_fileSel + g_fileCount - 1) % g_fileCount;
-    else if (g_page == PAGE_TEST || g_page == PAGE_MAP) g_editCh = (g_editCh + 2) % 3;
-    else if (g_page == PAGE_LAT) {
-      if (g_latencyMs[g_editCh] < 250) g_latencyMs[g_editCh] += 5;
-      g_sched.setLeadMs(g_editCh, g_latencyMs[g_editCh]);
-    }
-    else if (g_page == PAGE_DURATION) { if (g_pressDurationMs < 200) g_pressDurationMs += 5; }
-    else if (g_page == PAGE_PRACTICE) {
-      if (g_pracField==0 && g_pracStartPct<99) g_pracStartPct++;
-      else if (g_pracField==1 && g_pracEndPct<100) g_pracEndPct++;
-      else if (g_pracField==2 && g_slowMo<2.0f) g_slowMo += 0.1f;
-      else if (g_pracField==3) g_opticalEnabled = !g_opticalEnabled;
-      else if (g_pracField==4) g_syncMode = (g_syncMode + 1) % 3;
-      else if (g_pracField==5 && g_wirelessLatencyMs < 200) g_wirelessLatencyMs += 5;
-    }
-    else if (g_page == PAGE_CTRL) { Serial.println(F("!PAUSE")); g_soloPaused=true; releaseAll(); }
-    else g_page = (g_page + PAGE_COUNT - 1) % PAGE_COUNT;
-    g_dirty = true;
+void factoryReset() {
+  if (g_sdOk) {
+    if (SD.exists("/peko.cfg")) SD.remove("/peko.cfg");
+    if (SD.exists("/wifi.cfg")) SD.remove("/wifi.cfg");
+    if (SD.exists("/peko.sta")) SD.remove("/peko.sta");
   }
-  if (pressed & 2) {
-    if (g_page == PAGE_MACROS && g_fileCount) g_fileSel = (g_fileSel + 1) % g_fileCount;
-    else if (g_page == PAGE_TEST || g_page == PAGE_MAP) g_editCh = (g_editCh + 1) % 3;
-    else if (g_page == PAGE_LAT) {
-      if (g_latencyMs[g_editCh] > 0) g_latencyMs[g_editCh] -= 5;
-      g_sched.setLeadMs(g_editCh, g_latencyMs[g_editCh]);
-    }
-    else if (g_page == PAGE_DURATION) { if (g_pressDurationMs > 10) g_pressDurationMs -= 5; }
-    else if (g_page == PAGE_PRACTICE) {
-      if (g_pracField==0 && g_pracStartPct>0) g_pracStartPct--;
-      else if (g_pracField==1 && g_pracEndPct>1) g_pracEndPct--;
-      else if (g_pracField==2 && g_slowMo>0.2f) g_slowMo -= 0.1f;
-      else if (g_pracField==3) g_opticalEnabled = !g_opticalEnabled;
-      else if (g_pracField==4) g_syncMode = (g_syncMode + 2) % 3;
-      else if (g_pracField==5 && g_wirelessLatencyMs > -200) g_wirelessLatencyMs -= 5;
-    }
-    else if (g_page == PAGE_CTRL) { Serial.println(F("!RESUME")); g_soloPaused=false; if (g_playMode==MODE_STANDALONE) g_startMicros=micros(); }
-    else g_page = (g_page + 1) % PAGE_COUNT;
-    g_dirty = true;
+  applyPreset(0);
+  g_pressDurationMs = 35;
+  g_pracStartPct = 0; g_pracEndPct = 100; g_slowMo = 1.0f;
+  g_opticalEnabled = true; g_opticalThreshold = 1800;
+  g_syncMode = SYNC_BOTH; g_wirelessLatencyMs = 0;
+  for (uint8_t i = 0; i < 3; i++) { g_sched.leadUs[i] = 40000; g_latencyMs[i] = 40; g_chPresses[i] = 0; }
+  g_sched.kickMs = 8; g_sched.holdDuty = 140; g_sched.kickHoldEn = true;
+  g_sched.releaseLeadUs = 0; g_usePreciseSched = true;
+  g_attempts = 0; g_bestPercent = 0; g_lastPercent = 0;
+  g_localMacro[0] = 0;
+  closeMacro();
+  saveConfig();
+  saveStats();
+  g_wsPushNow = true;
+  g_dirty = true;
+}
+
+void setBleAdvertising(bool on) {
+  g_bleEnabled = on;
+  if (on) BLEDevice::startAdvertising();
+  else {
+    BLEDevice::getAdvertising()->stop();
   }
-  if (pressed & 4) {
-    if (g_page == PAGE_TEST) doTest(g_editCh);
-    else if (g_page == PAGE_DURATION || g_page == PAGE_LAT) {
-      saveConfig();
-      if (g_page == PAGE_LAT) g_editCh = (g_editCh + 1) % 3;
-    }
-    else if (g_page == PAGE_MAP) { applyPreset(g_preset==0?1:0); saveConfig(); }
-    else if (g_page == PAGE_PRACTICE) {
-      g_pracField = (g_pracField + 1) % 6;
-      saveConfig();
-    }
-    else if (g_page == PAGE_MACROS && g_fileCount) {
-      if (openLocalMacro(g_files[g_fileSel]))
-        g_playMode = g_hostConnected ? MODE_HOST_SYNC : MODE_IDLE;
-    }
-    else if (g_page == PAGE_CTRL) { Serial.println(F("!STOP")); closeMacro(); }
-    else if (g_page == PAGE_STATUS) startStandalone();
-    else g_page = (g_page + 1) % PAGE_COUNT;
-    g_dirty = true;
-  }
+}
+
+void switchWifiAp() {
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP("PekoActuator", "pekopeko");
+  g_wsPushNow = true;
+  g_dirty = true;
+}
+
+void switchWifiStaFromCfg() {
+  if (!g_sdOk || !SD.exists("/wifi.cfg")) return;
+  File f = SD.open("/wifi.cfg", FILE_READ);
+  if (!f) return;
+  String ssid = f.readStringUntil('\n'); ssid.trim();
+  String pass = f.readStringUntil('\n'); pass.trim();
+  f.close();
+  if (!ssid.length()) return;
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  g_wsPushNow = true;
+  g_dirty = true;
+}
+
+#include "PekoOledMenu.h"
+
+void drawScreen() { PekoOled::tick(); /* tick draws when dirty */ }
+
+void handleButtons() {
+  // Button polling lives inside PekoOled::tick()
 }
 
 // --------------- Web UI ---------------
@@ -1308,6 +1215,11 @@ String statusJson() {
   json += "\"mode\":\"" + String(g_sched.lastCalib.mode) + "\"";
   json += "},";
   json += "\"ble\":" + String(g_bleConnected ? "true" : "false") + ",";
+  json += "\"bleAdv\":" + String(g_bleEnabled ? "true" : "false") + ",";
+  json += "\"opticalThr\":" + String(g_opticalThreshold) + ",";
+  json += "\"version\":\"" + String(FIRMWARE_VERSION) + "\",";
+  json += "\"frame\":" + String(g_hostFrame) + ",";
+  json += "\"ssid\":\"" + String(WiFi.getMode()==WIFI_AP ? "PekoActuator" : WiFi.SSID()) + "\",";
   json += "\"mdns\":\"pekopresser.local\",";
   json += "\"wifiMode\":\"" + String(WiFi.getMode()==WIFI_AP ? "AP" : "STA") + "\",";
   json += "\"ip\":\"" + (WiFi.getMode()==WIFI_AP ? WiFi.softAPIP().toString() : WiFi.localIP().toString()) + "\",";
@@ -1448,6 +1360,14 @@ void handleApiCalib() {
   server.send(200, "application/json", "{\"ok\":true,\"msg\":\"calib started\"}");
 }
 
+
+void handleApiFactory() {
+  sendCors();
+  factoryReset();
+  String body = String("{\"ok\":true,\"version\":\"") + FIRMWARE_VERSION + "\"}";
+  server.send(200, "application/json", body);
+}
+
 void handleApiSettings() {
   sendCors();
   if (server.hasArg("start")) g_pracStartPct = constrain(server.arg("start").toInt(), 0, 99);
@@ -1468,6 +1388,9 @@ void handleApiSettings() {
   if (server.hasArg("kickHold")) g_sched.kickHoldEn = server.arg("kickHold") == "1";
   if (server.hasArg("releaseLeadUs")) g_sched.releaseLeadUs = (uint32_t)constrain(server.arg("releaseLeadUs").toInt(), 0, 50000);
   if (server.hasArg("precise")) g_usePreciseSched = server.arg("precise") != "0";
+  if (server.hasArg("opticalThr")) g_opticalThreshold = constrain(server.arg("opticalThr").toInt(), 100, 4000);
+  if (server.hasArg("bleAdv")) setBleAdvertising(server.arg("bleAdv") != "0");
+  if (server.hasArg("duration")) g_pressDurationMs = constrain(server.arg("duration").toInt(), 10, 200);
   for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
   saveConfig();
   g_dirty = true;
@@ -1533,6 +1456,7 @@ void setupWifi() {
   server.on("/api/wifi", handleApiWifi);
   server.on("/api/settings", handleApiSettings);
   server.on("/api/calib", handleApiCalib);
+  server.on("/api/factory", handleApiFactory);
   server.on("/api/upload", HTTP_POST, []() { sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }, handleUpload);
   server.on("/api/upload_raw", HTTP_POST, handleUploadRaw);
   // CORS preflight
@@ -1609,8 +1533,9 @@ void serviceWebSocket() {
   // Drop incoming frames (client pings / close)
   while (g_wsClient.available()) (void)g_wsClient.read();
   static unsigned long lastWs = 0;
-  if (millis() - lastWs > 1000) {
+  if (g_wsPushNow || millis() - lastWs > 1000) {
     lastWs = millis();
+    g_wsPushNow = false;
     wsSendText(g_wsClient, statusJson());
   }
 }
@@ -1640,6 +1565,7 @@ void setup() {
   setupWifi();
   setupBle();
   Serial.println(F("ACK3"));
+  PekoOled::begin();
   g_dirty = true;
 }
 
@@ -1648,8 +1574,8 @@ void loop() {
   serviceWebSocket();
   handleUdpSync();
   handleSerial();
-  handleButtons();
   serviceStandalone();
   if (g_hostConnected && millis() - g_lastHostMs > 3000) { g_hostConnected = false; g_dirty = true; }
-  if (g_dirty) drawScreen();
+  // OLED menu: buttons + throttled draw (never blocks µs scheduler task)
+  PekoOled::tick();
 }

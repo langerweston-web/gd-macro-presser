@@ -214,7 +214,7 @@ Peek at `cad/previews/assembly_preview.png` and `cad/previews/unified_body.png`.
 3. Confirm the body is not wobbling; a small weight on the box helps if the desk is slick.  
 4. Plug in **12 V**, then confirm the OLED wakes up.
 
-On the OLED: flip through pages with Up/Down. **Test** page → Select should click one channel.
+On the OLED (**v2.5 full menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the solenoid should click. Open **System** to confirm firmware **2.5.0**.
 
 ---
 
@@ -271,7 +271,7 @@ Calibration measures how long the **physical** press takes — solenoids are not
 2. Enable **Precise FreeRTOS schedule** + **Kick-and-hold**.  
 3. Pick calib mode: **Optical** (sensor sees the flash) or **Mod input-echo** (GD reports the press over UDP).  
 4. Tap **Calib CH0/1/2**. The device fires each coil ~10 times, computes mean ± σ, and saves lead times (µs) to SD.  
-5. Results show on the web card and OLED **Latency** page.
+5. Results show on the web card and OLED **Calibrate** / **Stats** screens.
 
 **B — Mod one-shot calib (still available)**
 
@@ -299,7 +299,27 @@ Also: enable mod **clock sync** / **frame beacons**; match wireless latency comp
 2. Open `http://192.168.4.1`.  
 3. Upload a `.pam`, pick it, hit Start / Stop.
 
-**OLED alone (no PC)**
+**OLED alone (no PC / website optional)**
+
+Buttons: **UP/DN** navigate, **SEL** select, **hold SEL** back; hold UP/DN to scrub numbers.
+
+| Menu | What you can do |
+| --- | --- |
+| Status | Live play state, macro, frame/%, sync, wireless latency |
+| Macros | Browse `/macros`, load, start, info (events/FPS), delete |
+| Playback | Start / Arm / Pause / Resume / Stop |
+| Sync | Wireless · Light · Both; optical on/off; threshold + live light bar; Wlat |
+| Calibrate | Auto-calib per channel; edit lead µs, release lead, kick-hold |
+| Practice | Start%/end%, slow-mo, precise scheduler toggle |
+| Test | Fire each channel; press duration |
+| Mapping | Plat / 2P presets; per-channel map |
+| Stats | Attempts, best %, presses, last calib μ/σ |
+| Wi-Fi / BLE | SoftAP ↔ STA, scan + on-screen password keyboard, BLE adv |
+| System | Save/reload config, factory reset (confirm), FW version |
+
+Settings sync live to the web UI over WebSocket when a browser is connected.
+
+**OLED alone (no PC)** — quick path:
 
 1. Macros page → select a file → load.  
 2. Status page → Select starts solo playback.

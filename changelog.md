@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.5.0
+
+- **Full OLED menu** mirrors the web UI / JSON API (macros, playback, sync, calib, practice, test, map, stats, Wi-Fi scan + on-screen keyboard, BLE, system/factory reset)
+- Buttons: UP/DN/SEL, long-SEL = back, hold-repeat for number edit; redraw throttled during playback (µs scheduler untouched)
+- OLED setting changes share `/peko.cfg` and push live WebSocket status (`:81`); `/api/factory`, status fields `version` / `opticalThr` / `bleAdv`
+- Docs: OLED menu map in README + BUILD_GUIDE; website optional
+
 ## v2.4.0
 
 - **µs-precise device scheduling**: precomputed PAM schedule + FreeRTOS high-priority task (`esp_timer`)

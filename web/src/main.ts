@@ -32,8 +32,13 @@ function toast(msg: string, err = false) {
 
 function pill(): string {
   const on = mode !== 'none';
+  const ver = status?.version ? ` · FW ${status.version}` : '';
   const label =
-    mode === 'wifi' ? 'Wi-Fi connected' : mode === 'ble' ? 'Bluetooth connected' : 'Not connected';
+    mode === 'wifi'
+      ? `Wi-Fi connected${ver}`
+      : mode === 'ble'
+        ? `Bluetooth connected${ver}`
+        : 'Not connected';
   return `<div class="pill"><span class="dot ${on ? 'on' : ''}"></span>${label}</div>`;
 }
 

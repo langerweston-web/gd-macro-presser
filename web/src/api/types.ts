@@ -41,6 +41,10 @@ export type DeviceStatus = {
   syncMode: number;
   wirelessLatencyMs: number;
   ble: boolean;
+  bleAdv?: boolean;
+  opticalThr?: number;
+  version?: string;
+  frame?: number;
   ip: string;
   mdns?: string;
   files: string[];
