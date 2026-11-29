@@ -1,8 +1,19 @@
-Peko Actuator — 3D print / order notes (v2 — 3-channel + ESP32)
-==============================================================
+Peko Actuator — 3D print / order notes (v2.1 — square enclosure)
+=================================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
 Prefer PLA (cheap) or PETG (tougher for the arm). TPU optional for damping_pad.
+
+ENCLOSURE (SQUARE)
+------------------
+Outer footprint: **120 × 120 mm** (equal width and depth)
+enclosure_base  ≈ 120 × 120 × 36.6 mm
+enclosure_lid   ≈ 120 × 120 × 3.8 mm
+Rounded vertical corners (R10), chamfered top rim, flush OLED window,
+aligned button row, vent slots, M3 corner bosses.
+Fits carrier PCB 100×70 mm inside with clearance.
+(Previous rectangular box was ~110×88 mm — square is larger bed footprint
+ and a bit more filament / print-service cost.)
 
 QUANTITY (one full 3-key kit)
 ----------------------------
@@ -22,18 +33,18 @@ MATERIAL / SETTINGS
 -------------------
 - Layer height: 0.2 mm
 - Nozzle: 0.4 mm
-- Infill: 15–20% (arm_tower base: 30%+)
+- Infill: 15–20% (arm_tower base: 30%+; enclosure floor 20%)
 - Walls: ≥2
 - Supports: none if oriented as below
-- damping_pad: TPU 95A if available; else cut 2 mm foam
+- damping_pad: TPU 95A if available; else cut foam
 
 ORIENTATION ON BED
 ------------------
-enclosure_base       — outer floor flat on bed
-enclosure_lid        — outer top face up
+enclosure_base       — outer floor flat on bed (120×120 footprint)
+enclosure_lid        — outer top face up (OLED window / buttons up)
 arm_tower            — large base flat on bed
 arm_rail             — largest flat face on bed
-solenoid_clamp       — slide plate flat on bed (#412 open-frame, plunger exit down when mounted)
+solenoid_clamp       — slide plate flat on bed (#412, plunger exit down when mounted)
 HARDWARE NOTE: Adafruit #412 = 34.4×14×17 mm envelope; M3 through tab slots (28 mm span ±2 mm)
 quiet_plunger_tip    — standing on shaft end (pocket up)
 key_saddle_*         — plate flat (socket up)
@@ -42,7 +53,7 @@ sensor_suction_ring  — flat
 
 HARDWARE (not printed)
 ----------------------
-M3 screws/nuts for lid, tower height, rail clamps; rubber feet;
+M3 screws/nuts for lid, tower height, rail clamps; rubber feet (Ø11 recesses);
 double-sided tape under saddles; 20 mm suction cup for sensor (optional);
 rubber/foam discs (~5 mm Ø × 2 mm) for quiet tips.
 
@@ -51,3 +62,4 @@ SOURCES
 OpenSCAD: peko_enclosure.scad, peko_arm.scad, peko_key_adapter.scad,
           peko_sensor_holder.scad, assembly_preview.scad
 Re-export: ./export_stls.sh
+Previews: previews/enclosure_*.png, assembly_preview.png

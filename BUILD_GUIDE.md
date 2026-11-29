@@ -66,7 +66,7 @@ If you want fewer messy wires:
 1. Upload **`pcb/peko_carrier_gerbers.zip`** at [JLCPCB](https://jlcpcb.com/) (or similar)
 2. Also buy **2× 1×19 female headers** + **one male header strip** (see parts table)
 3. Order **2-layer**, **1.6 mm**, default copper is fine
-4. Board size is about **100 × 70 mm**
+4. Carrier PCB size is about **100 × 70 mm** (sits inside the **120 × 120 mm** square printed case)
 5. Solder the through-hole parts yourself using `pcb/BOM.csv`
 
 **No PCB?** Use a breadboard or perfboard and jumper wires. Same pins — just more spaghetti.
@@ -79,8 +79,8 @@ Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local lib
 
 | File | Qty |
 | --- | ---: |
-| `enclosure_base.stl` | 1 |
-| `enclosure_lid.stl` | 1 |
+| `enclosure_base.stl` | 1 | Square **120×120×~37 mm** case |
+| `enclosure_lid.stl` | 1 | Matching **120×120** lid (flush OLED + buttons) |
 | `arm_tower.stl` | 1 |
 | `arm_rail.stl` | 1 |
 | `solenoid_clamp.stl` | 3 |
@@ -174,11 +174,11 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 ## Step 4 — Assemble the 3D parts
 
-1. **Electronics box**  
-   - Screw the ESP32 (or carrier PCB) into `enclosure_base`.  
-   - Seat the OLED under the lid window; poke the three buttons through the lid holes.  
-   - Route solenoid wires and the light-sensor cable out the side slot.  
-   - Close with `enclosure_lid` and M3 screws. Stick rubber feet underneath.
+1. **Electronics box (square 120×120 mm)**  
+   - Screw the ESP32 carrier PCB into the standoffs in `enclosure_base`.  
+   - Seat the OLED flush in the lid window; poke the three aligned buttons through the front holes.  
+   - Plug USB / DC jack on the left; microSD from the front; route solenoid + sensor cables out the right slot.  
+   - Close with `enclosure_lid` and four corner M3 screws. Stick rubber feet in the underside recesses.
 
 2. **Arm tower + rail**  
    - Stand `arm_tower` on the desk behind the keyboard.  

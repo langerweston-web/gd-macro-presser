@@ -158,7 +158,7 @@ STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `
 
 | STL | Role |
 | --- | --- |
-| `enclosure_base/lid` | ESP32 + carrier PCB box |
+| `enclosure_base/lid` | Square **120×120 mm** case (R10 corners, chamfer, flush OLED) |
 | `arm_tower` + `arm_rail` | Slotted rail for 3 sliding clamps |
 | `solenoid_clamp` ×3 | Adafruit #412 cradle (~30×34.5×36.9 mm print) + M3 tab slots + foam pocket |
 | `damping_pad` ×3 | TPU/foam insert |
