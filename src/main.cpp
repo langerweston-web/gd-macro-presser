@@ -64,25 +64,28 @@ class $modify(PekoPauseLayer, PauseLayer) {
         );
         btn->setID("peko-actuator-btn"_spr);
 
-        if (auto menu = this->getChildByID("right-button-menu")) {
-            menu->addChild(btn);
-            menu->updateLayout();
+        // if-init scopes cover else-if/else in C++17 — use distinct names.
+        if (auto rightMenu = this->getChildByID("right-button-menu")) {
+            rightMenu->addChild(btn);
+            rightMenu->updateLayout();
         }
-        else if (auto menu = this->getChildByID("left-button-menu")) {
-            menu->addChild(btn);
-            menu->updateLayout();
+        else if (auto leftMenu = this->getChildByID("left-button-menu")) {
+            leftMenu->addChild(btn);
+            leftMenu->updateLayout();
         }
         else {
-            auto menu = CCMenu::create();
-            menu->setPosition({30.f, CCDirector::sharedDirector()->getWinSize().height - 40.f});
-            menu->addChild(btn);
-            menu->setID("peko-actuator-menu"_spr);
-            this->addChild(menu);
+            auto fallbackMenu = CCMenu::create();
+            fallbackMenu->setPosition({30.f, CCDirector::sharedDirector()->getWinSize().height - 40.f});
+            fallbackMenu->addChild(btn);
+            fallbackMenu->setID("peko-actuator-menu"_spr);
+            this->addChild(fallbackMenu);
         }
     }
 
     void onPekoActuator(CCObject*) {
-        if (auto panel = MacroPanel::create()) panel->show();
+        if (auto panel = MacroPanel::create()) {
+            panel->show();
+        }
     }
 
     void onExit() {
@@ -137,8 +140,9 @@ class $modify(PekoPlayLayer, PlayLayer) {
         bool entered = false;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    // GD 2.2091 / Geode 6.1.0 bindings: init(level, dontCreateObjects) — two args.
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
         if (Mod::get()->getSettingValue<bool>("optical-sync")) {
             auto flash = OpticalFlashLayer::create();

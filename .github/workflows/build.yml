@@ -18,7 +18,9 @@ jobs:
         id: build
         uses: geode-sdk/build-geode-mod@main
         with:
-          sdk: given
+          # Pin to the same stable release as mod.json "geode".
+          # Do not use "given"/latest — those can drift from the APIs this tree targets.
+          sdk: v6.1.0
           target: Win64
           combine: false
 

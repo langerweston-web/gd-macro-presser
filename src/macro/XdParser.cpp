@@ -1,6 +1,7 @@
 #include "XdParser.hpp"
 
-#include <fstream>
+#include <asp/fs.hpp>
+
 #include <sstream>
 
 namespace peko {
@@ -21,18 +22,19 @@ static std::vector<std::string> splitPipe(std::string const& line) {
     return parts;
 }
 
-ParseResult parseXd(std::filesystem::path const& path) {
+ParseResult parseXd(asp::fs::Path const& path) {
     ParseResult result;
     result.macro.sourcePath = path.string();
     result.macro.formatName = "xdBot/.xd (Pekobot legacy)";
 
-    std::ifstream in(path);
-    if (!in) {
+    auto text = asp::fs::readToString(path);
+    if (!text) {
         result.error = "Failed to open .xd file";
         return result;
     }
 
     std::vector<std::string> lines;
+    std::istringstream in(text.unwrap());
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') {

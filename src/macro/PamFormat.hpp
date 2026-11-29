@@ -2,7 +2,7 @@
 
 #include "Macro.hpp"
 
-#include <filesystem>
+#include <asp/fs/Path.hpp>
 #include <vector>
 
 namespace peko {
@@ -35,8 +35,8 @@ struct PamFormat {
 
     static std::vector<uint8_t> encode(Macro const& macro);
     static ParseResult decode(std::vector<uint8_t> const& data, std::string const& sourceName = "memory.pam");
-    static bool writeFile(Macro const& macro, std::filesystem::path const& path);
-    static ParseResult readFile(std::filesystem::path const& path);
+    static bool writeFile(Macro const& macro, asp::fs::Path const& path);
+    static ParseResult readFile(asp::fs::Path const& path);
 
     static uint8_t packFlags(InputEvent const& ev);
     static InputEvent unpackEvent(uint32_t frame, uint8_t flags, uint8_t channel = ChannelUnresolved);

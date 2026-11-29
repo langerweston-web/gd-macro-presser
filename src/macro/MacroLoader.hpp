@@ -2,7 +2,7 @@
 
 #include "Macro.hpp"
 
-#include <filesystem>
+#include <asp/fs/Path.hpp>
 #include <string>
 #include <vector>
 
@@ -14,8 +14,8 @@ namespace peko {
  */
 class MacroLoader {
 public:
-    static ParseResult loadFile(std::filesystem::path const& path);
-    static std::vector<std::filesystem::path> listMacros(std::filesystem::path const& dir);
+    static ParseResult loadFile(asp::fs::Path const& path);
+    static std::vector<asp::fs::Path> listMacros(asp::fs::Path const& dir);
 
     /// Returns indices of jump events whose spacing is below minSpacingMs.
     static std::vector<size_t> findTightSpacings(Macro const& macro, double minSpacingMs);

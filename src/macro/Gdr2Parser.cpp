@@ -1,8 +1,9 @@
 #include "Gdr2Parser.hpp"
 
+#include <asp/fs.hpp>
+
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 
 namespace peko {
 
@@ -280,19 +281,14 @@ ParseResult parseGdr2Bytes(std::vector<uint8_t> const& data, std::string const& 
     return result;
 }
 
-ParseResult parseGdr2(std::filesystem::path const& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
+ParseResult parseGdr2(asp::fs::Path const& path) {
+    auto data = asp::fs::read(path);
+    if (!data) {
         ParseResult r;
         r.error = "Failed to open GDR2 file";
         return r;
     }
-    in.seekg(0, std::ios::end);
-    auto size = in.tellg();
-    in.seekg(0, std::ios::beg);
-    std::vector<uint8_t> data(static_cast<size_t>(size));
-    in.read(reinterpret_cast<char*>(data.data()), size);
-    return parseGdr2Bytes(data, path.string());
+    return parseGdr2Bytes(data.unwrap(), path.string());
 }
 
 } // namespace peko

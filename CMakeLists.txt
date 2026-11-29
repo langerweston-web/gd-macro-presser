@@ -8,7 +8,7 @@ else()
 endif()
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(PekoActuator VERSION 2.3.0)
+project(PekoActuator VERSION 2.3.1)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 
@@ -27,5 +27,7 @@ setup_geode_mod(${PROJECT_NAME})
 # Geode's setup_geode_mod() already linked with the plain signature
 # (GeodeFile.cmake). Mixing PRIVATE/PUBLIC keywords here breaks CMake.
 if (WIN32)
+    # Prevent windows.h (via Geode) from pulling winsock.h before winsock2.h.
+    target_compile_definitions(${PROJECT_NAME} PRIVATE WIN32_LEAN_AND_MEAN _WINSOCKAPI_)
     target_link_libraries(${PROJECT_NAME} ws2_32)
 endif()

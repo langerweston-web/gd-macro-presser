@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.1
+
+- Pin Geode SDK to **v6.1.0** in CI (`build.yml` `sdk: v6.1.0`) matching `mod.json`
+- Port mod sources to Geode 6 APIs: non-template `Popup`, `asp::fs::Path`, matjson `ParseError.message`, PlayLayer `init(level, dontCreateObjects)`
+- Fix Windows Winsock include order (`WIN32_LEAN_AND_MEAN` / `_WINSOCKAPI_` + winsock2 before Geode)
+
 ## v2.3.0
 
 - **Control website PWA** in `web/` (Wi-Fi HTTP/WebSocket + Web Bluetooth, macro convert/upload, practice/sync/map, Wi-Fi setup)

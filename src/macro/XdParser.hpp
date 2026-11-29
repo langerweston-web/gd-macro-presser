@@ -2,7 +2,7 @@
 
 #include "Macro.hpp"
 
-#include <filesystem>
+#include <asp/fs/Path.hpp>
 
 namespace peko {
 
@@ -20,6 +20,6 @@ namespace peko {
  *   - Whether Pekobot ever wrote button values other than 1 into .xd (platformer left/right).
  *   - Whether some forks omit the FPS header.
  */
-ParseResult parseXd(std::filesystem::path const& path);
+ParseResult parseXd(asp::fs::Path const& path);
 
 } // namespace peko

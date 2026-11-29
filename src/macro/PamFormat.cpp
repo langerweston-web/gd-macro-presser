@@ -1,7 +1,8 @@
 #include "PamFormat.hpp"
 
+#include <asp/fs.hpp>
+
 #include <cstring>
-#include <fstream>
 
 namespace peko {
 
@@ -91,27 +92,19 @@ ParseResult PamFormat::decode(std::vector<uint8_t> const& data, std::string cons
     return result;
 }
 
-bool PamFormat::writeFile(Macro const& macro, std::filesystem::path const& path) {
+bool PamFormat::writeFile(Macro const& macro, asp::fs::Path const& path) {
     auto bytes = encode(macro);
-    std::ofstream out(path, std::ios::binary);
-    if (!out) return false;
-    out.write(reinterpret_cast<char const*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    return static_cast<bool>(out);
+    return asp::fs::write(path, bytes).isOk();
 }
 
-ParseResult PamFormat::readFile(std::filesystem::path const& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
+ParseResult PamFormat::readFile(asp::fs::Path const& path) {
+    auto data = asp::fs::read(path);
+    if (!data) {
         ParseResult r;
         r.error = "Failed to open PAM";
         return r;
     }
-    in.seekg(0, std::ios::end);
-    auto size = in.tellg();
-    in.seekg(0, std::ios::beg);
-    std::vector<uint8_t> data(static_cast<size_t>(size));
-    in.read(reinterpret_cast<char*>(data.data()), size);
-    return decode(data, path.string());
+    return decode(data.unwrap(), path.string());
 }
 
 } // namespace peko

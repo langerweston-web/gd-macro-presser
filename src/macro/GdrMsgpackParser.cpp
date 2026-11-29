@@ -1,8 +1,9 @@
 #include "GdrMsgpackParser.hpp"
 
+#include <asp/fs.hpp>
+
 #include <cmath>
 #include <cstring>
-#include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -313,19 +314,14 @@ ParseResult parseGdrMsgpackBytes(std::vector<uint8_t> const& data, std::string c
     return result;
 }
 
-ParseResult parseGdrMsgpack(std::filesystem::path const& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
+ParseResult parseGdrMsgpack(asp::fs::Path const& path) {
+    auto data = asp::fs::read(path);
+    if (!data) {
         ParseResult r;
         r.error = "Failed to open .gdr file";
         return r;
     }
-    in.seekg(0, std::ios::end);
-    auto size = in.tellg();
-    in.seekg(0, std::ios::beg);
-    std::vector<uint8_t> data(static_cast<size_t>(size));
-    in.read(reinterpret_cast<char*>(data.data()), size);
-    return parseGdrMsgpackBytes(data, path.string());
+    return parseGdrMsgpackBytes(data.unwrap(), path.string());
 }
 
 } // namespace peko

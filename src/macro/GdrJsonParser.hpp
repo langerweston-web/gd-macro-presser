@@ -2,7 +2,7 @@
 
 #include "Macro.hpp"
 
-#include <filesystem>
+#include <asp/fs/Path.hpp>
 #include <string>
 
 namespace peko {
@@ -19,7 +19,7 @@ namespace peko {
  * No physics/position correction fields in the base schema; bots may add
  * extensions which this parser ignores (hasPhysicsFixes stays false).
  */
-ParseResult parseGdrJson(std::filesystem::path const& path);
+ParseResult parseGdrJson(asp::fs::Path const& path);
 ParseResult parseGdrJsonString(std::string const& text, std::string const& sourceName);
 
 } // namespace peko

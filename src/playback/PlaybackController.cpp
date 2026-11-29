@@ -6,10 +6,11 @@
 #include <Geode/loader/Mod.hpp>
 #include <Geode/loader/Log.hpp>
 
+#include <asp/fs.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
-#include <fstream>
 #include <functional>
 #include <vector>
 
@@ -38,10 +39,9 @@ PlaybackController& PlaybackController::get() {
     return inst;
 }
 
-std::filesystem::path PlaybackController::macrosDir() const {
+asp::fs::Path PlaybackController::macrosDir() const {
     auto dir = Mod::get()->getSaveDir() / "macros";
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
+    (void)asp::fs::createDirAll(dir);
     return dir;
 }
 
@@ -129,7 +129,9 @@ ActuatorProtocol::State PlaybackController::protocolState() const {
 
 void PlaybackController::sendMacroName() {
     if (!m_dev.serialOpen()) return;
-    std::string name = m_hasMacro ? std::filesystem::path(m_macro.sourcePath).filename().string() : "-";
+    std::string name = m_hasMacro
+        ? std::string(asp::fs::Path(m_macro.sourcePath).filename().value_or(m_macro.sourcePath))
+        : "-";
     if (name.size() > 20) name.resize(20);
     std::string packet;
     packet.push_back(ActuatorProtocol::SetMacroName);
@@ -237,7 +239,7 @@ void PlaybackController::handleDeviceLine(std::string const& line) {
     }
 }
 
-bool PlaybackController::loadMacro(std::filesystem::path const& path) {
+bool PlaybackController::loadMacro(asp::fs::Path const& path) {
     std::lock_guard lock(m_mutex);
     auto parsed = MacroLoader::loadFile(path);
     if (!parsed.ok) {
@@ -270,7 +272,7 @@ bool PlaybackController::loadMacro(std::filesystem::path const& path) {
 
     setStatus(fmt::format(
         "Loaded {} ({}): {} inputs @ {:.0f} TPS | {}{}",
-        std::filesystem::path(m_macro.sourcePath).filename().string(),
+        std::string(asp::fs::Path(m_macro.sourcePath).filename().value_or(m_macro.sourcePath)),
         m_macro.formatName,
         m_macro.inputs.size(),
         m_macro.fps,
@@ -697,19 +699,16 @@ void PlaybackController::onProgressPercent(uint8_t percent) {
     m_dev.writeBytes(pkt, 2);
 }
 
-bool PlaybackController::uploadPamToDevice(std::filesystem::path const& pamPath) {
+bool PlaybackController::uploadPamToDevice(asp::fs::Path const& pamPath) {
     configureTransportFromSettings();
     if (!m_dev.serialOpen() && !m_dev.wifiEnabled()) {
         if (!connectSerial()) return false;
     }
-    std::ifstream in(pamPath, std::ios::binary);
-    if (!in) { setError("Cannot open PAM for upload"); return false; }
-    in.seekg(0, std::ios::end);
-    auto size = static_cast<uint32_t>(in.tellg());
-    in.seekg(0, std::ios::beg);
-    std::vector<uint8_t> data(size);
-    in.read(reinterpret_cast<char*>(data.data()), size);
-    std::string name = pamPath.filename().string();
+    auto fileData = asp::fs::read(pamPath);
+    if (!fileData) { setError("Cannot open PAM for upload"); return false; }
+    auto data = std::move(fileData).unwrap();
+    auto size = static_cast<uint32_t>(data.size());
+    std::string name = std::string(pamPath.filename().value_or(pamPath.string()));
     if (name.size() > 20) name.resize(20);
 
     std::lock_guard lock(m_mutex);
@@ -748,7 +747,7 @@ bool PlaybackController::uploadPamToDevice(std::filesystem::path const& pamPath)
         setError(m_dev.lastError().empty() ? "Upload failed (serial/Wi-Fi)" : m_dev.lastError());
         return false;
     }
-    m_lastUploadedStem = std::filesystem::path(name).stem().string();
+    m_lastUploadedStem = std::string(asp::fs::Path(name).stem().value_or(name));
     setStatus(fmt::format("Uploaded {} ({} bytes) to SD", name, size));
     return true;
 }
@@ -773,14 +772,14 @@ bool PlaybackController::tryAutoLoadMacroForLevel(int levelId, std::string const
     auto dir = macrosDir();
     auto stem = sanitizeLevelStem(levelId, levelName);
     // Prefer exact stem matches, then id-only, then already-loaded
-    std::vector<std::filesystem::path> candidates = {
+    std::vector<asp::fs::Path> candidates = {
         dir / (stem + ".pam"),
         dir / (stem + ".xd"),
         dir / (std::to_string(levelId) + ".pam"),
         dir / (std::to_string(levelId) + ".xd"),
     };
     for (auto const& c : candidates) {
-        if (std::filesystem::exists(c)) {
+        if (c.exists()) {
             // unlock then load (loadMacro takes lock)
             return false; // signal caller to load outside
         }
@@ -793,12 +792,12 @@ bool PlaybackController::uploadCurrentMacroForLevel(int levelId, std::string con
         // Try discover by level name without holding incorrect state
         auto dir = macrosDir();
         auto stem = sanitizeLevelStem(levelId, levelName);
-        std::filesystem::path found;
+        asp::fs::Path found;
         for (auto const& c : {
             dir / (stem + ".pam"), dir / (stem + ".xd"),
             dir / (std::to_string(levelId) + ".pam"), dir / (std::to_string(levelId) + ".xd")
         }) {
-            if (std::filesystem::exists(c)) { found = c; break; }
+            if (c.exists()) { found = c; break; }
         }
         if (found.empty()) {
             setError("No macro for this level — drop files named <id>_<name>.xd/.pam in macros/");

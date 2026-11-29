@@ -2,7 +2,7 @@
 
 #include "Macro.hpp"
 
-#include <filesystem>
+#include <asp/fs/Path.hpp>
 #include <vector>
 
 namespace peko {
@@ -16,7 +16,7 @@ namespace peko {
  *
  * This is the recommended open fallback format.
  */
-ParseResult parseGdr2(std::filesystem::path const& path);
+ParseResult parseGdr2(asp::fs::Path const& path);
 ParseResult parseGdr2Bytes(std::vector<uint8_t> const& data, std::string const& sourceName);
 
 } // namespace peko

@@ -2,7 +2,7 @@
 
 #include "Macro.hpp"
 
-#include <filesystem>
+#include <asp/fs/Path.hpp>
 #include <vector>
 
 namespace peko {
@@ -16,7 +16,7 @@ namespace peko {
  * UNVERIFIED against real Pekobot dumps in this repo (none shipped with source).
  * If a file fails, convert to .gdr.json or .gdr2 and retry — parsers are isolated.
  */
-ParseResult parseGdrMsgpack(std::filesystem::path const& path);
+ParseResult parseGdrMsgpack(asp::fs::Path const& path);
 ParseResult parseGdrMsgpackBytes(std::vector<uint8_t> const& data, std::string const& sourceName);
 
 } // namespace peko

@@ -3,12 +3,12 @@
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 
-class MacroPanel : public geode::Popup<> {
+class MacroPanel : public geode::Popup {
 protected:
     cocos2d::CCLabelBMFont* m_detail = nullptr;
     geode::ScrollLayer* m_list = nullptr;
 
-    bool setup() override;
+    bool init();
     void refreshList();
     void refreshStatus();
     void onStatusTick(float dt);

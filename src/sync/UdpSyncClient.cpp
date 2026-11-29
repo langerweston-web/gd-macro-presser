@@ -1,3 +1,15 @@
+// Winsock must be included before any Geode / Windows headers that pull winsock.h.
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef _WINSOCKAPI_
+#define _WINSOCKAPI_ // stop windows.h from including winsock.h
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
+
 #include "UdpSyncClient.hpp"
 
 #include <Geode/loader/Log.hpp>
@@ -5,15 +17,6 @@
 #include <cstdio>
 #include <cstring>
 #include <fmt/format.h>
-
-#ifdef GEODE_IS_WINDOWS
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#pragma comment(lib, "ws2_32.lib")
-#endif
 
 using namespace geode::prelude;
 

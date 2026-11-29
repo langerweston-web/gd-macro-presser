@@ -1,8 +1,6 @@
 #include "GdrJsonParser.hpp"
 
-#include <fstream>
-#include <sstream>
-
+#include <asp/fs.hpp>
 #include <matjson.hpp>
 
 namespace peko {
@@ -20,7 +18,7 @@ ParseResult parseGdrJsonString(std::string const& text, std::string const& sourc
 
     auto parsed = matjson::parse(text);
     if (!parsed) {
-        result.error = "Invalid JSON: " + parsed.unwrapErr();
+        result.error = "Invalid JSON: " + parsed.unwrapErr().message;
         return result;
     }
     auto root = parsed.unwrap();
@@ -106,16 +104,14 @@ ParseResult parseGdrJsonString(std::string const& text, std::string const& sourc
     return result;
 }
 
-ParseResult parseGdrJson(std::filesystem::path const& path) {
-    std::ifstream in(path);
-    if (!in) {
+ParseResult parseGdrJson(asp::fs::Path const& path) {
+    auto text = asp::fs::readToString(path);
+    if (!text) {
         ParseResult r;
         r.error = "Failed to open GDR JSON file";
         return r;
     }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return parseGdrJsonString(ss.str(), path.string());
+    return parseGdrJsonString(text.unwrap(), path.string());
 }
 
 } // namespace peko

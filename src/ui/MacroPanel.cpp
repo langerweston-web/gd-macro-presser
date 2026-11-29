@@ -10,12 +10,16 @@
 #include <Geode/ui/ScrollLayer.hpp>
 #include <Geode/utils/file.hpp>
 
-#include <filesystem>
+#include <asp/fs.hpp>
 
 using namespace geode::prelude;
 using namespace peko;
 
-bool MacroPanel::setup() {
+bool MacroPanel::init() {
+    if (!Popup::init(380.f, 300.f)) {
+        return false;
+    }
+
     this->setTitle("Peko Actuator");
 
     auto winSize = m_mainLayer->getContentSize();
@@ -127,11 +131,11 @@ void MacroPanel::refreshList() {
         auto row = CCNode::create();
         row->setContentSize({m_list->getContentSize().width - 6.f, 26.f});
 
-        auto label = CCLabelBMFont::create(path.filename().string().c_str(), "bigFont.fnt");
+        auto fileLabel = std::string(path.filename().value_or(path.string()));
+        auto label = CCLabelBMFont::create(fileLabel.c_str(), "bigFont.fnt");
         label->setScale(0.32f);
         label->setAnchorPoint({0.f, 0.5f});
         label->setPosition({4.f, 13.f});
-        // Truncate visually if needed
         if (label->getScaledContentWidth() > row->getContentSize().width - 70.f) {
             label->setScale(0.28f);
         }
@@ -214,7 +218,7 @@ void MacroPanel::onOpenFolder(CCObject*) {
 
 void MacroPanel::onPickMacro(CCObject* sender) {
     auto btn = static_cast<CCMenuItemSpriteExtra*>(sender);
-    PlaybackController::get().loadMacro(std::string(btn->getID()));
+    PlaybackController::get().loadMacro(asp::fs::Path(std::string(btn->getID())));
     this->refreshStatus();
 }
 
@@ -225,7 +229,7 @@ void MacroPanel::onExportPam(CCObject*) {
         FLAlertLayer::create("PAM", "Load a macro first.", "OK")->show();
         return;
     }
-    auto stem = std::filesystem::path(macro->sourcePath).stem().string() + ".pam";
+    auto stem = std::string(asp::fs::Path(macro->sourcePath).stem().value_or("macro")) + ".pam";
     auto out = ctl.macrosDir() / stem;
     if (!PamFormat::writeFile(*macro, out)) {
         FLAlertLayer::create("PAM", "Failed to write .pam file.", "OK")->show();
@@ -233,7 +237,7 @@ void MacroPanel::onExportPam(CCObject*) {
     }
     FLAlertLayer::create(
         "PAM",
-        fmt::format("Wrote compact SD macro:\n{}", out.filename().string()),
+        fmt::format("Wrote compact SD macro:\n{}", std::string(out.filename().value_or(out.string()))),
         "OK"
     )->show();
     this->refreshList();
@@ -247,9 +251,9 @@ void MacroPanel::onUploadPam(CCObject*) {
         FLAlertLayer::create("Upload", "Load a macro first, then PAM/Upload.", "OK")->show();
         return;
     }
-    auto stem = std::filesystem::path(macro->sourcePath).stem().string() + ".pam";
+    auto stem = std::string(asp::fs::Path(macro->sourcePath).stem().value_or("macro")) + ".pam";
     auto pam = ctl.macrosDir() / stem;
-    if (!std::filesystem::exists(pam)) {
+    if (!pam.exists()) {
         if (!PamFormat::writeFile(*macro, pam)) {
             FLAlertLayer::create("Upload", "Could not build .pam locally.", "OK")->show();
             return;
@@ -270,7 +274,7 @@ void MacroPanel::onUploadPam(CCObject*) {
 
 MacroPanel* MacroPanel::create() {
     auto ret = new MacroPanel();
-    if (ret->initAnchored(380.f, 300.f)) {
+    if (ret->init()) {
         ret->autorelease();
         return ret;
     }

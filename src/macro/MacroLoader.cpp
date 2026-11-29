@@ -6,25 +6,30 @@
 #include "PamFormat.hpp"
 #include "XdParser.hpp"
 
+#include <asp/fs.hpp>
+
 #include <algorithm>
 #include <cctype>
-#include <fstream>
 
 namespace peko {
 
-static std::string lowerExt(std::filesystem::path const& path) {
-    auto ext = path.extension().string();
+// asp::fs::extension() returns the extension WITHOUT the leading dot.
+static std::string lowerExt(asp::fs::PathView path) {
+    auto ext = std::string(path.extension().value_or(""));
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
     return ext;
 }
 
-static bool looksLikeJson(std::filesystem::path const& path) {
-    std::ifstream in(path);
-    if (!in) return false;
-    char c = 0;
-    while (in.get(c)) {
+static std::string pathFilename(asp::fs::PathView path) {
+    return std::string(path.filename().value_or(path.string()));
+}
+
+static bool looksLikeJson(asp::fs::PathView path) {
+    auto text = asp::fs::readToString(path);
+    if (!text) return false;
+    for (char c : text.unwrap()) {
         if (!std::isspace(static_cast<unsigned char>(c))) {
             return c == '{';
         }
@@ -32,14 +37,14 @@ static bool looksLikeJson(std::filesystem::path const& path) {
     return false;
 }
 
-ParseResult MacroLoader::loadFile(std::filesystem::path const& path) {
+ParseResult MacroLoader::loadFile(asp::fs::Path const& path) {
     ParseResult result;
-    if (!std::filesystem::exists(path)) {
+    if (!path.exists()) {
         result.error = "File not found: " + path.string();
         return result;
     }
 
-    auto name = path.filename().string();
+    auto name = pathFilename(path);
     auto ext = lowerExt(path);
 
     // .gdr.json double extension
@@ -53,26 +58,26 @@ ParseResult MacroLoader::loadFile(std::filesystem::path const& path) {
         }
     }
 
-    if (ext == ".xd") {
+    if (ext == "xd") {
         return parseXd(path);
     }
-    if (ext == ".pam") {
+    if (ext == "pam") {
         return PamFormat::readFile(path);
     }
-    if (ext == ".gdr2") {
+    if (ext == "gdr2") {
         return parseGdr2(path);
     }
-    if (ext == ".json") {
+    if (ext == "json") {
         return parseGdrJson(path);
     }
-    if (ext == ".gdr") {
+    if (ext == "gdr") {
         // Could be msgpack GDR1 or misnamed GDR2 / JSON.
-        std::ifstream in(path, std::ios::binary);
-        std::vector<uint8_t> head(4, 0);
-        in.read(reinterpret_cast<char*>(head.data()), 4);
-        in.close();
-        if (head[0] == 'G' && head[1] == 'D' && head[2] == 'R') {
-            return parseGdr2(path);
+        auto headRes = asp::fs::read(path);
+        if (headRes) {
+            auto const& head = headRes.unwrap();
+            if (head.size() >= 3 && head[0] == 'G' && head[1] == 'D' && head[2] == 'R') {
+                return parseGdr2(path);
+            }
         }
         if (looksLikeJson(path)) {
             return parseGdrJson(path);
@@ -89,34 +94,42 @@ ParseResult MacroLoader::loadFile(std::filesystem::path const& path) {
     if (looksLikeJson(path)) {
         return parseGdrJson(path);
     }
-    std::ifstream in(path, std::ios::binary);
-    char magic[3]{};
-    in.read(magic, 3);
-    if (magic[0] == 'G' && magic[1] == 'D' && magic[2] == 'R') {
-        return parseGdr2(path);
+    auto headRes = asp::fs::read(path);
+    if (headRes) {
+        auto const& head = headRes.unwrap();
+        if (head.size() >= 3 && head[0] == 'G' && head[1] == 'D' && head[2] == 'R') {
+            return parseGdr2(path);
+        }
     }
 
-    result.error = "Unrecognized macro format for " + path.filename().string()
+    result.error = "Unrecognized macro format for " + pathFilename(path)
         + " (supported: .xd, .gdr, .gdr.json, .gdr2)";
     return result;
 }
 
-std::vector<std::filesystem::path> MacroLoader::listMacros(std::filesystem::path const& dir) {
-    std::vector<std::filesystem::path> out;
-    if (!std::filesystem::exists(dir)) {
+std::vector<asp::fs::Path> MacroLoader::listMacros(asp::fs::Path const& dir) {
+    std::vector<asp::fs::Path> out;
+    if (!dir.exists()) {
         return out;
     }
-    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
-        if (!entry.is_regular_file()) continue;
-        auto ext = lowerExt(entry.path());
-        auto name = entry.path().filename().string();
+    auto iterator = asp::fs::iterDir(dir);
+    if (!iterator) {
+        return out;
+    }
+    for (auto result : iterator.unwrap()) {
+        if (!result) continue;
+        auto& entry = result.unwrap();
+        if (!entry.isFile()) continue;
+        auto const& path = entry.path;
+        auto ext = lowerExt(path);
+        auto name = pathFilename(path);
         auto lowerName = name;
         std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), [](unsigned char c) {
             return static_cast<char>(std::tolower(c));
         });
-        if (ext == ".xd" || ext == ".gdr" || ext == ".gdr2" || ext == ".json" || ext == ".pam"
+        if (ext == "xd" || ext == "gdr" || ext == "gdr2" || ext == "json" || ext == "pam"
             || lowerName.ends_with(".gdr.json")) {
-            out.push_back(entry.path());
+            out.push_back(path);
         }
     }
     std::sort(out.begin(), out.end());

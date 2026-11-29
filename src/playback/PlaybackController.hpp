@@ -6,9 +6,10 @@
 #include "../serial/DeviceTransport.hpp"
 #include "../sync/UdpSyncClient.hpp"
 
+#include <asp/fs/Path.hpp>
+
 #include <array>
 #include <chrono>
-#include <filesystem>
 #include <mutex>
 #include <string>
 
@@ -26,7 +27,7 @@ class PlaybackController {
 public:
     static PlaybackController& get();
 
-    bool loadMacro(std::filesystem::path const& path);
+    bool loadMacro(asp::fs::Path const& path);
     void clearMacro();
     Macro const* macro() const;
     std::string const& statusText() const { return m_status; }
@@ -55,7 +56,7 @@ public:
     bool sendTestPress();
     bool sendHandshakeAndConfig();
     void pollDeviceCommands();
-    bool uploadPamToDevice(std::filesystem::path const& pamPath);
+    bool uploadPamToDevice(asp::fs::Path const& pamPath);
     bool uploadCurrentMacroForLevel(int levelId, std::string const& levelName);
     bool armAndStartDevice();
     bool stopDevice();
@@ -75,7 +76,7 @@ public:
     bool discoverWireless();
 
     ChannelMap const& channelMap() const { return m_map; }
-    std::filesystem::path macrosDir() const;
+    asp::fs::Path macrosDir() const;
     static std::string sanitizeLevelStem(int levelId, std::string const& levelName);
 
 private:
