@@ -49,6 +49,7 @@ bool MacroPanel::setup() {
     addBtn("Refresh", menu_selector(MacroPanel::onRefresh));
     addBtn("Play", menu_selector(MacroPanel::onTogglePlay));
     addBtn("Serial", menu_selector(MacroPanel::onConnect));
+    addBtn("UDP", menu_selector(MacroPanel::onDiscover));
     addBtn("Test", menu_selector(MacroPanel::onTest));
     addBtn("Calib", menu_selector(MacroPanel::onCalibrate));
     addBtn("PAM", menu_selector(MacroPanel::onExportPam));
@@ -73,9 +74,15 @@ void MacroPanel::onStatusTick(float) {
 
 void MacroPanel::refreshStatus() {
     auto& ctl = PlaybackController::get();
+    ctl.pollWireless();
     std::string play = ctl.enabled() ? "PLAY ON" : "PLAY OFF";
     std::string ser = ctl.serialConnected() ? "SERIAL OK" : "SERIAL OFF";
-    auto text = fmt::format("{} | {} | {}\n{}", play, ser, ctl.channelMap().describe(), ctl.statusText());
+    auto text = fmt::format(
+        "{} | {} | {}\n{}\n{}",
+        play, ser, ctl.channelMap().describe(),
+        ctl.wirelessStatusLine(),
+        ctl.statusText()
+    );
     if (!ctl.lastError().empty()) {
         text += "\nERR: " + ctl.lastError();
     }
@@ -170,6 +177,19 @@ void MacroPanel::onConnect(CCObject*) {
     else {
         ctl.connectSerial();
     }
+    this->refreshStatus();
+}
+
+void MacroPanel::onDiscover(CCObject*) {
+    auto& ctl = PlaybackController::get();
+    bool ok = ctl.discoverWireless();
+    FLAlertLayer::create(
+        "UDP sync",
+        ok
+            ? fmt::format("Found device:\n{}", ctl.wirelessStatusLine())
+            : "No ESP32 answered. Same Wi-Fi? Host = pekopresser.local or broadcast.",
+        "OK"
+    )->show();
     this->refreshStatus();
 }
 

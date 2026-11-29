@@ -110,7 +110,10 @@ You will put the project software onto the ESP32.
 **Phone Wi-Fi check (optional):**  
 The device makes a Wi-Fi network named **PekoActuator**, password **pekopeko**. Join it and open [http://192.168.4.1](http://192.168.4.1) in a browser.
 
-*(Arduino Uno “lite” sketch is in `arduino/PekoActuator` if you prefer Uno — no Wi-Fi.)*
+**Same Wi-Fi as your PC (recommended for UDP sync):**  
+Create a text file on the SD card named `wifi.cfg` with two lines — your router SSID, then the password. Reboot the ESP32. It should join that network. From the PC you can then use hostname **`pekopresser.local`** (mDNS) or the IP shown on the web UI / OLED.
+
+*(Arduino Uno “lite” sketch is in `arduino/PekoActuator` if you prefer Uno — no Wi-Fi / UDP / BLE.)*
 
 ---
 
@@ -226,7 +229,29 @@ On the OLED: flip through pages with Up/Down. **Test** page → Select should cl
    - **COM port** (Device Manager shows it; often `COM3`)  
    - **Map preset** (platformer or twoplayer)  
    - **Auto-start device** = on (uploads + arms when you enter a level)  
-   - Optional: **Also control over Wi-Fi** + host `192.168.4.1`
+   - **Send UDP START/STOP/RESUME** = on  
+   - **ESP32 sync host** = `pekopresser.local` (or the device IP, or `255.255.255.255` to discover)  
+   - **Wireless latency compensation (ms)** — start at 0; nudge if attempts feel early/late  
+   - Optional: **Also control over Wi-Fi** + host `192.168.4.1` (HTTP mirror; separate from UDP sync)
+
+6. On the device web UI or OLED **Practice** page, set **Sync mode**:  
+   - **Wireless** — attempt clock starts from UDP/BLE only  
+   - **Light** — light sensor only (old behavior)  
+   - **Both** — wireless starts immediately; light can fine-correct for ~400 ms  
+
+7. In the pause panel, tap **UDP** once to discover the device. In a level you should see a small **UDP: OK …ms** label in the top-right.
+
+### BLE fallback (only if Wi-Fi UDP is impossible)
+
+Windows Geode mods cannot reliably host WinRT Bluetooth inside Geometry Dash. Use the companion helper instead:
+
+1. `pip install bleak`  
+2. Power the ESP32 (it advertises as **PekoPresser**).  
+3. `python tools/ble_bridge.py` — type `start` / `stop` / `resume`, **or**  
+   `python tools/ble_bridge.py --udp-forward` and set mod sync host to `127.0.0.1`, port `42151`.  
+4. Pairing is automatic on connect; grant OS Bluetooth permission if prompted.
+
+BLE is slower and jitterier than UDP. Prefer Wi-Fi when you can.
 
 ### Put macros on the PC
 
@@ -247,7 +272,8 @@ Calibration measures how long the physical press takes to show up in-game.
 4. Press **Calib** in the panel. The solenoid taps.  
 5. When *you* see / feel the in-game jump register, the mod saves that delay as that channel’s latency.  
 6. Repeat for other channels if they feel early or late.  
-7. If optical sync is on, you should see a brief white square in the screen corner at attempt start; the device waits for the light sensor before timing.
+7. If sync mode is **Light** or **Both** and optical sync is on, you should see a brief white square in the screen corner at attempt start.  
+8. Match **Wireless latency compensation** on the mod and the device (web slider / OLED) until restarts feel locked.
 
 Try a slow practice range first (Practice start/end % and slow-mo in settings).
 
@@ -257,10 +283,10 @@ Try a slow practice range first (Practice start/end % and slow-mo in settings).
 
 **With auto-start on (default)**
 
-1. Power the presser.  
+1. Power the presser (same Wi-Fi as PC for UDP).  
 2. Open the level in GD.  
-3. The mod uploads `<id>_<name>.pam`, arms the device, and streams live presses.  
-4. Restarting an attempt re-arms. Dying or quitting stops the device.
+3. The mod uploads `<id>_<name>.pam`, arms the device, sends **UDP START**, and streams live presses.  
+4. Every respawn / practice checkpoint sends **START** again. Pause → **STOP**; unpause → **RESUME**. Dying or quitting → **STOP**.
 
 **From the phone (ESP32)**
 
@@ -288,7 +314,10 @@ Try a slow practice range first (Practice start/end % and slow-mo in settings).
 | SoftAP missing | Firmware flashed? Wait 10 s after boot; phone may need to ignore “no internet” |
 | Mod can’t open COM | Close Serial Monitor / other apps using the port; run GD as usual user |
 | Presses too early/late | Re-run **Calib** per channel; raise/lower latency sliders |
-| Optical wait forever | Sensor facing the flash corner; raise/lower optical threshold; or turn optical sync off |
+| Optical wait forever | Sensor facing the flash corner; raise/lower optical threshold; or set sync mode to Wireless |
+| UDP: offline / stale | Same Wi-Fi? `wifi.cfg` correct? Tap **UDP** discover; try host `255.255.255.255` or SoftAP IP |
+| `pekopresser.local` fails | Some Windows setups need Bonjour/mDNS; use the numeric IP from the web UI instead |
+| BLE bridge finds nothing | Adapter on? Close other BLE apps; device name **PekoPresser**; `pip install bleak` |
 | SD empty on device | Card FAT32? Folder `/macros`? File ends with `.pam`? |
 | Too loud | Use quiet tips + foam pads; lower press duration on OLED Duration page |
 | Wrong keys | Change map preset (platformer vs 2-player); slide clamps to the right caps |

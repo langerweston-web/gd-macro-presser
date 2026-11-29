@@ -16,6 +16,7 @@ protected:
     void onRefresh(cocos2d::CCObject*);
     void onTogglePlay(cocos2d::CCObject*);
     void onConnect(cocos2d::CCObject*);
+    void onDiscover(cocos2d::CCObject*);
     void onTest(cocos2d::CCObject*);
     void onCalibrate(cocos2d::CCObject*);
     void onOpenFolder(cocos2d::CCObject*);

@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.1.0
+
+- **Wireless attempt sync**: UDP PKS1 packets (START/STOP/RESUME/DISCOVER/PING/ACK) on port 42150; mDNS `pekopresser.local`; broadcast discovery
+- Mod sends START on level start, every respawn, and practice checkpoint respawns; STOP on death/exit/pause; RESUME on unpause; HUD latency indicator
+- Device **sync mode** Wireless / Light / Both + wireless latency compensation (web UI + OLED); light sensor fine-correction in Both
+- **BLE fallback** via `tools/ble_bridge.py` (ESP32 GATT + bleak); not in-mod WinRT — documented limits
+
 ## v2.0.0
 
 - **3 independent solenoid channels** (ESP32 GPIO 25–27 / Uno D5–D7) with per-channel latency, mapping, calibration

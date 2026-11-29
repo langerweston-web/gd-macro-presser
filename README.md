@@ -2,6 +2,8 @@
 
 Geode mod for **Geometry Dash 2.2091** (Geode **v6.1.0**, Windows) that loads **Pekobot** / xdBot / GDR macros and drives a **3-channel physical solenoid presser** over **USB serial** and/or **ESP32 Wi-Fi**. Macros also live on **microSD** for standalone playback (OLED menu + phone web UI).
 
+**Wireless attempt sync (v2.1):** on every level start, respawn, and practice-checkpoint respawn the mod sends a low-latency **UDP START** (port **42150**, host configurable / `pekopresser.local` / broadcast discover). **STOP** on death, exit, and pause; **RESUME** on unpause. ESP32 ACKs; the mod shows a small **UDP OK / latency** HUD. **BLE** is a documented fallback via `tools/ble_bridge.py` (not in-process WinRT).
+
 Inputs are **not** injected into the game.
 
 ![Assembly overview](cad/previews/assembly_preview.png)
@@ -33,10 +35,11 @@ Disable **Auto-start device** to drive everything manually from the pause panel.
 
 ### ESP32 (primary)
 
-- SoftAP `PekoActuator` / `pekopeko` → [http://192.168.4.1](http://192.168.4.1) — upload macros, pick/start/stop, practice, settings.
-- Optional STA: put `ssid` + `pass` lines in SD `/wifi.cfg`.
+- SoftAP `PekoActuator` / `pekopeko` → [http://192.168.4.1](http://192.168.4.1) — upload macros, pick/start/stop, practice, sync mode, settings.
+- Optional STA: put `ssid` + `pass` lines in SD `/wifi.cfg` → mDNS **pekopresser.local**, UDP **42150**, BLE **PekoPresser**.
 - Pins: MOSFET gates **GPIO 25/26/27**, buttons 32/33/34, OLED SDA/SCL 21/22, SD CS 5, optical ADC **GPIO 36**.
 - Use **logic-level** MOSFETs (**IRLZ44N** or **AO3400** modules) — ESP32 is 3.3 V.
+- Libraries: **U8g2**, **SD**, WiFi/WebServer/ESPmDNS/WiFiUdp, built-in **BLE** (Arduino-ESP32 Bluedroid).
 
 ### Arduino Uno (lite)
 
@@ -68,9 +71,38 @@ xd/GDR `button` + `player` fields are preserved. PAM2 stores an optional channel
 
 ---
 
+## Wireless attempt sync (UDP primary)
+
+Put the ESP32 on the **same Wi-Fi** as the PC (SD `/wifi.cfg` with `ssid` / `pass`), or join the SoftAP from the PC. Device advertises **mDNS** `pekopresser.local` and listens on **UDP 42150**.
+
+| Packet | When |
+| --- | --- |
+| **START** | Level enter, every respawn/restart, practice checkpoint load — includes attempt #, level id, start frame/%, timestamp, latency compensation ms |
+| **STOP** | Death, level exit, pause |
+| **RESUME** | Unpause |
+| **DISCOVER / PING** | Broadcast discover + keep-alive; device **ACK**s |
+
+**Mod settings:** Wireless sync on, sync host (`pekopresser.local` / IP / `255.255.255.255`), port, latency compensation ms. Pause panel **UDP** button runs discovery. HUD corner shows `UDP: OK Nms @ host:port`.
+
+**Device sync mode** (web UI + OLED Practice page): **Wireless** | **Light** | **Both** (UDP/BLE starts the clock; light sensor can fine-correct within ~400 ms). Existing optical path still works in Light/Both.
+
+### BLE fallback (companion helper)
+
+In-mod WinRT BLE is not used (GD/Geode process cannot reliably host WinRT Bluetooth). Use:
+
+```bash
+pip install bleak
+python tools/ble_bridge.py                 # type start/stop/resume
+python tools/ble_bridge.py --udp-forward   # forward 127.0.0.1:42151 → BLE
+```
+
+ESP32 advertises **PekoPresser**; GATT service `70656b6f-0001-…`, write characteristic `70656b6f-0002-…` (same 28-byte **PKS1** payload). Limits: needs a BLE adapter + OS permission; higher latency/jitter than UDP; sync commands only (not live press stream).
+
+---
+
 ## Optical sync
 
-Stick a **TEMT6000** or LDR module to the screen with the printed **sensor_holder**. With **Flash corner on attempt start** enabled, the mod paints a white corner patch; the device waits for the ADC flash before starting the attempt clock (`Z` / optical arm).
+Stick a **TEMT6000** or LDR module to the screen with the printed **sensor_holder**. With **Flash corner on attempt start** enabled, the mod paints a white corner patch; the device waits for the ADC flash before starting the attempt clock (`Z` / optical arm). Prefer **Both** sync mode when using wireless + light together.
 
 ---
 

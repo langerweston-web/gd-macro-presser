@@ -5,9 +5,9 @@
 	},
 	"id": "cursor.peko-actuator",
 	"name": "Peko Actuator",
-	"version": "v2.0.0",
+	"version": "v2.1.0",
 	"developer": "Cursor Agent",
-	"description": "3-channel physical solenoid playback for Pekobot/xdBot/GDR macros over USB serial + SD.",
+	"description": "3-channel physical solenoid playback for Pekobot/xdBot/GDR macros over USB serial + SD, with Wi-Fi UDP / BLE attempt sync.",
 	"tags": ["gameplay", "utility", "offline"],
 	"dependencies": {
 		"geode.node-ids": ">=v1.21.0"
@@ -155,6 +155,44 @@
 			"default": 1800,
 			"min": 50,
 			"max": 4000
+		},
+		"wireless-title": {
+			"type": "title",
+			"name": "Wireless sync (UDP)"
+		},
+		"wireless-sync": {
+			"name": "Send UDP START/STOP/RESUME",
+			"description": "On level start, every respawn, and practice checkpoint respawns: UDP START to ESP32. STOP on death/exit/pause; RESUME on unpause.",
+			"type": "bool",
+			"default": true
+		},
+		"sync-host": {
+			"name": "ESP32 sync host",
+			"description": "IP, pekopresser.local, or 255.255.255.255 for broadcast discovery. Port defaults to 42150 unless host includes :port.",
+			"type": "string",
+			"default": "pekopresser.local"
+		},
+		"sync-port": {
+			"name": "UDP sync port",
+			"type": "int",
+			"default": 42150,
+			"min": 1024,
+			"max": 65535
+		},
+		"wireless-latency-ms": {
+			"name": "Wireless latency compensation (ms)",
+			"description": "Added to START packets so the device can shift its playback clock. Also set a matching value on the device web UI/OLED.",
+			"type": "float",
+			"default": 0.0,
+			"min": -100.0,
+			"max": 200.0,
+			"control": { "slider": true, "slider-step": 1.0 }
+		},
+		"sync-discover-on-enter": {
+			"name": "UDP discover on level enter",
+			"description": "Broadcast DISCOVER once when entering a level if peer is unknown.",
+			"type": "bool",
+			"default": true
 		}
 	}
 }

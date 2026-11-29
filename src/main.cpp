@@ -43,8 +43,16 @@ void levelIdentity(GJGameLevel* level, int& idOut, std::string& nameOut) {
 } // namespace
 
 class $modify(PekoPauseLayer, PauseLayer) {
+    struct Fields {
+        bool sentPause = false;
+    };
+
     void customSetup() {
         PauseLayer::customSetup();
+        if (!m_fields->sentPause) {
+            m_fields->sentPause = true;
+            PlaybackController::get().onPause(true);
+        }
 
         auto btnSpr = CCSprite::createWithSpriteFrameName("GJ_playBtn2_001.png");
         if (!btnSpr) {
@@ -76,11 +84,56 @@ class $modify(PekoPauseLayer, PauseLayer) {
     void onPekoActuator(CCObject*) {
         if (auto panel = MacroPanel::create()) panel->show();
     }
+
+    void onExit() {
+        PlaybackController::get().onPause(false);
+        PauseLayer::onExit();
+    }
+};
+
+class SyncStatusHud : public CCNode {
+public:
+    CCLabelBMFont* label = nullptr;
+
+    static SyncStatusHud* create() {
+        auto ret = new SyncStatusHud();
+        if (ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+
+    bool init() {
+        if (!CCNode::init()) return false;
+        label = CCLabelBMFont::create("UDP: …", "chatFont.fnt");
+        if (!label) return false;
+        label->setScale(0.45f);
+        label->setAnchorPoint({1.f, 1.f});
+        label->setPosition({0.f, 0.f});
+        this->addChild(label);
+        this->schedule(schedule_selector(SyncStatusHud::tick), 0.35f);
+        return true;
+    }
+
+    void tick(float) {
+        if (!label) return;
+        auto& ctl = PlaybackController::get();
+        label->setString(ctl.wirelessStatusLine().c_str());
+        if (ctl.wirelessConnected()) {
+            label->setColor({120, 220, 140});
+        }
+        else {
+            label->setColor({200, 180, 100});
+        }
+    }
 };
 
 class $modify(PekoPlayLayer, PlayLayer) {
     struct Fields {
         OpticalFlashLayer* flash = nullptr;
+        SyncStatusHud* syncHud = nullptr;
         bool entered = false;
     };
 
@@ -98,6 +151,17 @@ class $modify(PekoPlayLayer, PlayLayer) {
                 flash->schedule(schedule_selector(OpticalFlashLayer::updateFlash), 0.016f);
                 this->addChild(flash, 999);
                 m_fields->flash = flash;
+            }
+        }
+
+        if (Mod::get()->getSettingValue<bool>("wireless-sync")) {
+            auto hud = SyncStatusHud::create();
+            if (hud) {
+                hud->setID("peko-sync-status"_spr);
+                auto win = CCDirector::sharedDirector()->getWinSize();
+                hud->setPosition({win.width - 6.f, win.height - 6.f});
+                this->addChild(hud, 998);
+                m_fields->syncHud = hud;
             }
         }
 

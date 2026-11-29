@@ -347,8 +347,79 @@ void PlaybackController::configureTransportFromSettings() {
     m_dev.setWifiHost(Mod::get()->getSettingValue<std::string>("wifi-host"));
 }
 
+void PlaybackController::configureWirelessFromSettings() {
+    auto host = Mod::get()->getSettingValue<std::string>("sync-host");
+    auto port = static_cast<uint16_t>(Mod::get()->getSettingValue<int64_t>("sync-port"));
+    m_udp.configure(host, port);
+}
+
 bool PlaybackController::autoStartEnabled() const {
     return Mod::get()->getSettingValue<bool>("auto-start");
+}
+
+bool PlaybackController::wirelessSyncEnabled() const {
+    return Mod::get()->getSettingValue<bool>("wireless-sync");
+}
+
+int16_t PlaybackController::wirelessLatencyCompMs() const {
+    return static_cast<int16_t>(Mod::get()->getSettingValue<double>("wireless-latency-ms"));
+}
+
+void PlaybackController::sendWirelessStart(uint32_t startFrame, uint8_t startPct, bool practiceCheckpoint) {
+    if (!wirelessSyncEnabled()) return;
+    configureWirelessFromSettings();
+    ++m_attemptNumber;
+    m_udp.sendStart(
+        m_attemptNumber,
+        static_cast<uint32_t>(m_levelId),
+        startFrame,
+        startPct,
+        wirelessLatencyCompMs(),
+        practiceCheckpoint
+    );
+}
+
+void PlaybackController::sendWirelessStop(bool hard) {
+    if (!wirelessSyncEnabled()) return;
+    configureWirelessFromSettings();
+    m_udp.sendStop(hard);
+}
+
+void PlaybackController::sendWirelessResume() {
+    if (!wirelessSyncEnabled()) return;
+    configureWirelessFromSettings();
+    m_udp.sendResume();
+}
+
+bool PlaybackController::wirelessConnected() const {
+    return m_udp.connected();
+}
+
+double PlaybackController::wirelessLatencyMs() const {
+    return m_udp.lastLatencyMs();
+}
+
+std::string PlaybackController::wirelessStatusLine() const {
+    if (!wirelessSyncEnabled()) return "UDP: off";
+    return m_udp.statusLine();
+}
+
+void PlaybackController::pollWireless() {
+    if (!wirelessSyncEnabled()) return;
+    auto now = std::chrono::steady_clock::now();
+    if (now - m_lastWirelessPoll < std::chrono::milliseconds(200)) return;
+    m_lastWirelessPoll = now;
+    m_udp.poll(0);
+    static auto lastPing = std::chrono::steady_clock::time_point{};
+    if (now - lastPing > std::chrono::seconds(2)) {
+        lastPing = now;
+        m_udp.ping();
+    }
+}
+
+bool PlaybackController::discoverWireless() {
+    configureWirelessFromSettings();
+    return m_udp.discover(800);
 }
 
 bool PlaybackController::connectSerial() {
@@ -464,34 +535,57 @@ void PlaybackController::resetPlaybackCursor(uint64_t frame) {
 
 void PlaybackController::onLevelReset() {
     bool doAuto = autoStartEnabled();
+    uint32_t startFrame = 0;
+    uint8_t startPct = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("prac-start-pct"));
+    bool didLocal = false;
     {
         std::lock_guard lock(m_mutex);
-        if (!doAuto && (!m_enabled || !m_hasMacro || m_state == PlaybackState::Paused)) return;
-        if (!m_hasMacro) return;
-        reloadPracticeFromSettings();
-        resetPlaybackCursor(m_pracStartFrame);
-        m_state = PlaybackState::Playing;
-        m_enabled = true;
-        m_pressCount = 0;
-        m_lastReportedPercent = 0;
-        if (Mod::get()->getSettingValue<bool>("optical-sync")) {
-            m_dev.writeByte(ActuatorProtocol::ArmOptical);
-            m_opticalFlashUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+        bool skipLocal = !doAuto && (!m_enabled || !m_hasMacro || m_state == PlaybackState::Paused);
+        if (!skipLocal && m_hasMacro) {
+            reloadPracticeFromSettings();
+            resetPlaybackCursor(m_pracStartFrame);
+            m_state = PlaybackState::Playing;
+            m_enabled = true;
+            m_pressCount = 0;
+            m_lastReportedPercent = 0;
+            startFrame = static_cast<uint32_t>(m_pracStartFrame);
+            if (Mod::get()->getSettingValue<bool>("optical-sync")) {
+                m_dev.writeByte(ActuatorProtocol::ArmOptical);
+                m_opticalFlashUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+            }
+            m_dev.writeByte(ActuatorProtocol::StartArm);
+            setStatus("Playback reset (attempt restart)");
+            sendStatusUpdate(m_pracStartFrame);
+            didLocal = true;
         }
-        m_dev.writeByte(ActuatorProtocol::StartArm);
-        setStatus("Playback reset (attempt restart)");
-        sendStatusUpdate(m_pracStartFrame);
     }
-    if (doAuto && m_dev.wifiEnabled()) m_dev.wifiStart();
+    if (didLocal && doAuto && m_dev.wifiEnabled()) m_dev.wifiStart();
+    // Always fire wireless START on every respawn when enabled (SD standalone sync)
+    sendWirelessStart(startFrame, startPct, false);
 }
 
 void PlaybackController::onCheckpointLoad(uint64_t checkpointFrame) {
-    std::lock_guard lock(m_mutex);
-    if (!m_enabled || !m_hasMacro || m_state == PlaybackState::Paused) return;
-    resetPlaybackCursor(checkpointFrame);
-    m_state = PlaybackState::Playing;
-    setStatus(fmt::format("Checkpoint frame {}", checkpointFrame));
-    sendStatusUpdate(checkpointFrame);
+    uint8_t pct = 0;
+    {
+        std::lock_guard lock(m_mutex);
+        if (m_enabled && m_hasMacro && m_state != PlaybackState::Paused) {
+            resetPlaybackCursor(checkpointFrame);
+            m_state = PlaybackState::Playing;
+            if (m_macroMaxFrame > 0) {
+                pct = static_cast<uint8_t>(std::min<uint64_t>(
+                    100, (checkpointFrame * 100) / m_macroMaxFrame
+                ));
+            }
+            setStatus(fmt::format("Checkpoint frame {}", checkpointFrame));
+            sendStatusUpdate(checkpointFrame);
+        }
+        else if (m_macroMaxFrame > 0) {
+            pct = static_cast<uint8_t>(std::min<uint64_t>(
+                100, (checkpointFrame * 100) / m_macroMaxFrame
+            ));
+        }
+    }
+    sendWirelessStart(static_cast<uint32_t>(checkpointFrame), pct, true);
 }
 
 void PlaybackController::dispatchDueEvents(uint64_t frame) {
@@ -533,6 +627,7 @@ void PlaybackController::dispatchDueEvents(uint64_t frame) {
 
 void PlaybackController::onFrame(uint64_t frame) {
     std::lock_guard lock(m_mutex);
+    pollWireless();
     if (m_dev.serialOpen()) {
         appendDeviceLines(m_dev, m_rxAccum, [this](std::string const& line) { this->handleDeviceLine(line); });
     }
@@ -759,7 +854,25 @@ bool PlaybackController::stopDevice() {
 void PlaybackController::onLevelEnter(int levelId, std::string const& levelName) {
     m_levelId = levelId;
     m_levelName = levelName;
-    if (!autoStartEnabled()) return;
+    m_attemptNumber = 0;
+
+    if (wirelessSyncEnabled()) {
+        configureWirelessFromSettings();
+        if (Mod::get()->getSettingValue<bool>("sync-discover-on-enter")) {
+            if (!m_udp.connected()) {
+                m_udp.discover(600);
+            }
+        }
+    }
+
+    if (!autoStartEnabled()) {
+        // Still arm wireless START for SD-side playback even if PC serial auto-start is off
+        if (wirelessSyncEnabled()) {
+            uint8_t pct = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("prac-start-pct"));
+            sendWirelessStart(0, pct, false);
+        }
+        return;
+    }
 
     configureTransportFromSettings();
     if (!m_dev.serialOpen() && Mod::get()->getSettingValue<bool>("auto-connect")) {
@@ -769,17 +882,39 @@ void PlaybackController::onLevelEnter(int levelId, std::string const& levelName)
         log::warn("[PekoActuator] auto-upload skipped: {}", m_error);
     }
     armAndStartDevice();
+    {
+        uint8_t pct = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("prac-start-pct"));
+        uint32_t sf = 0;
+        {
+            std::lock_guard lock(m_mutex);
+            sf = static_cast<uint32_t>(m_pracStartFrame);
+        }
+        sendWirelessStart(sf, pct, false);
+    }
 }
 
 void PlaybackController::onPlayerDeath() {
+    sendWirelessStop(false);
     if (!autoStartEnabled()) return;
     stopDevice();
 }
 
 void PlaybackController::onLevelExit() {
+    sendWirelessStop(true);
     stopDevice();
     std::lock_guard lock(m_mutex);
     m_enabled = false;
+}
+
+void PlaybackController::onPause(bool paused) {
+    if (paused) {
+        sendWirelessStop(false);
+        setPaused(true);
+    }
+    else {
+        sendWirelessResume();
+        setPaused(false);
+    }
 }
 
 } // namespace peko

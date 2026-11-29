@@ -4,6 +4,7 @@
 #include "../macro/Macro.hpp"
 #include "../serial/ActuatorProtocol.hpp"
 #include "../serial/DeviceTransport.hpp"
+#include "../sync/UdpSyncClient.hpp"
 
 #include <array>
 #include <chrono>
@@ -46,6 +47,7 @@ public:
     void onProgressPercent(uint8_t percent);
     void onPlayerDeath();
     void onLevelExit();
+    void onPause(bool paused);
 
     bool connectSerial();
     void disconnectSerial();
@@ -65,6 +67,13 @@ public:
     bool opticalFlashActive() const;
     void armOpticalSync();
 
+    /// UDP sync status for HUD / panel
+    bool wirelessConnected() const;
+    double wirelessLatencyMs() const;
+    std::string wirelessStatusLine() const;
+    void pollWireless();
+    bool discoverWireless();
+
     ChannelMap const& channelMap() const { return m_map; }
     std::filesystem::path macrosDir() const;
     static std::string sanitizeLevelStem(int levelId, std::string const& levelName);
@@ -83,6 +92,7 @@ private:
     void sendPracticeToDevice();
     void sendOpticalToDevice();
     void configureTransportFromSettings();
+    void configureWirelessFromSettings();
     void handleDeviceLine(std::string const& line);
     void reloadMapFromSettings();
     void reloadPracticeFromSettings();
@@ -93,6 +103,11 @@ private:
     double slowMo() const;
     bool eventInPracticeWindow(InputEvent const& ev) const;
     bool autoStartEnabled() const;
+    bool wirelessSyncEnabled() const;
+    int16_t wirelessLatencyCompMs() const;
+    void sendWirelessStart(uint32_t startFrame, uint8_t startPct, bool practiceCheckpoint);
+    void sendWirelessStop(bool hard);
+    void sendWirelessResume();
     ActuatorProtocol::State protocolState() const;
 
     mutable std::mutex m_mutex;
@@ -128,6 +143,10 @@ private:
     int m_levelId = 0;
     std::string m_levelName;
     std::string m_lastUploadedStem;
+
+    UdpSyncClient m_udp;
+    uint32_t m_attemptNumber = 0;
+    std::chrono::steady_clock::time_point m_lastWirelessPoll{};
 };
 
 } // namespace peko

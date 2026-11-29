@@ -12,22 +12,30 @@
  * Power: 12V solenoids on ≥3A PSU; buck 12→5V for ESP32 5V pin (or USB).
  *        Common GND. Never drive coils from ESP32 3.3V rail.
  *
- * Libraries: U8g2, SD, WiFi, WebServer, SPIFFS (embedded HTML in PROGMEM)
+ * Libraries: U8g2, SD, WiFi, WebServer, ESPmDNS, WiFiUdp, BLE (built-in)
  * Board: ESP32 Dev Module, 115200 baud.
  *
  * Web UI: SoftAP "PekoActuator" / pass "pekopeko"  →  http://192.168.4.1
- *         or STA if /wifi.cfg on SD contains ssid/pass.
+ *         or STA if /wifi.cfg on SD contains ssid/pass (mDNS pekopresser.local).
+ * UDP sync port 42150 (PKS1 packets). BLE GATT write fallback (see README).
  */
 
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <WiFiUdp.h>
+#include <ESPmDNS.h>
 #include <SPI.h>
 #include <SD.h>
 #include <Wire.h>
 #include <U8g2lib.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
 #include <string.h>
 #include <math.h>
+#include "PekoSync.h"
 
 // #define ENABLE_SERVO 1
 #ifdef ENABLE_SERVO
@@ -44,6 +52,16 @@ static const uint8_t NUM_CH = 3;
 
 U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 WebServer server(80);
+WiFiUDP g_udp;
+
+// Wireless sync
+uint8_t g_syncMode = SYNC_BOTH; // Wireless / Light / Both
+int16_t g_wirelessLatencyMs = 0; // compensation applied on wireless START
+uint32_t g_wirelessStartFrame = 0;
+bool g_bleConnected = false;
+BLECharacteristic* g_bleChar = nullptr;
+bool g_fineCorrectArm = false;
+unsigned long g_fineCorrectUntil = 0;
 
 uint8_t g_pressDurationMs = 35;
 uint16_t g_latencyMs[3] = {40, 40, 40};
@@ -107,7 +125,7 @@ uint8_t g_btnPrev = 0x07;
 unsigned long g_btnMs = 0;
 
 struct CfgBlob {
-  char magic[4]; // CFG3
+  char magic[4]; // CFG4
   uint8_t duration, preset;
   uint8_t mapBtn[3], mapP2[3];
   uint16_t latency[3];
@@ -116,6 +134,8 @@ struct CfgBlob {
   float slowMo;
   uint8_t opticalEn;
   uint16_t opticalThr;
+  uint8_t syncMode;
+  int16_t wirelessLatencyMs;
 };
 
 struct StatsBlob {
@@ -198,7 +218,7 @@ void saveConfig() {
   if (!g_sdOk) return;
   CfgBlob c;
   memset(&c, 0, sizeof(c));
-  memcpy(c.magic, "CFG3", 4);
+  memcpy(c.magic, "CFG4", 4);
   c.duration = g_pressDurationMs;
   c.preset = g_preset;
   memcpy(c.mapBtn, g_mapBtn, 3);
@@ -210,6 +230,8 @@ void saveConfig() {
   c.slowMo = g_slowMo;
   c.opticalEn = g_opticalEnabled ? 1 : 0;
   c.opticalThr = g_opticalThreshold;
+  c.syncMode = g_syncMode;
+  c.wirelessLatencyMs = g_wirelessLatencyMs;
   File f = SD.open("/peko.cfg", FILE_WRITE);
   if (!f) return;
   f.seek(0);
@@ -224,7 +246,8 @@ void loadConfig() {
   CfgBlob c;
   int n = f.read((uint8_t*)&c, sizeof(c));
   f.close();
-  if (n >= 20 && (memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0)) {
+  bool ok = n >= 20 && (memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
+  if (ok) {
     g_pressDurationMs = c.duration;
     g_preset = c.preset;
     memcpy(g_mapBtn, c.mapBtn, 3);
@@ -232,12 +255,16 @@ void loadConfig() {
     memcpy(g_latencyMs, c.latency, sizeof(g_latencyMs));
     strncpy(g_localMacro, c.lastMacro, 20);
     g_localMacro[20] = 0;
-    if (memcmp(c.magic, "CFG3", 4) == 0 && n >= (int)sizeof(c)) {
+    if (memcmp(c.magic, "CFG2", 4) != 0) {
       g_pracStartPct = c.pracStartPct;
       g_pracEndPct = c.pracEndPct ? c.pracEndPct : 100;
       g_slowMo = (c.slowMo > 0.05f && c.slowMo <= 2.0f) ? c.slowMo : 1.0f;
       g_opticalEnabled = c.opticalEn != 0;
       if (c.opticalThr > 100) g_opticalThreshold = c.opticalThr;
+    }
+    if (memcmp(c.magic, "CFG4", 4) == 0 && n >= (int)sizeof(c)) {
+      if (c.syncMode <= SYNC_BOTH) g_syncMode = c.syncMode;
+      g_wirelessLatencyMs = c.wirelessLatencyMs;
     }
   } else {
     applyPreset(0);
@@ -383,13 +410,167 @@ void startStandalone() {
   g_playMode = MODE_STANDALONE;
   g_soloPaused = false;
   g_pressCount = 0;
-  if (g_opticalEnabled) {
+  g_wirelessStartFrame = g_pracStartFrame;
+  // Manual/web start: Light or Both wait for flash; Wireless-only starts immediately
+  bool waitLight = g_opticalEnabled && (g_syncMode == SYNC_LIGHT || g_syncMode == SYNC_BOTH);
+  if (waitLight && g_syncMode == SYNC_LIGHT) {
+    g_waitingFlash = true;
+    g_flashWaitStart = millis();
+  } else if (waitLight && g_syncMode == SYNC_BOTH) {
+    // Both without wireless packet yet: wait for light (web/OLED manual)
     g_waitingFlash = true;
     g_flashWaitStart = millis();
   } else {
     beginAttemptClock();
   }
   g_dirty = true;
+}
+
+void sendSyncAck(IPAddress ip, uint16_t port, const PekoSyncPacket& req) {
+  PekoSyncPacket ack = req;
+  ack.type = PKS_ACK;
+  // Keep req.timestampMs so the PC can measure RTT (echo).
+  // Stash device millis into latencyCompMs only for DISCOVER/PING replies.
+  if (req.type == PKS_DISCOVER || req.type == PKS_PING) {
+    ack.latencyCompMs = (int16_t)(millis() & 0x7FFF);
+  }
+  g_udp.beginPacket(ip, port);
+  g_udp.write((uint8_t*)&ack, sizeof(ack));
+  g_udp.endPacket();
+}
+
+void applyWirelessStart(const PekoSyncPacket& pkt) {
+  if (g_syncMode == SYNC_LIGHT) return; // light-only: ignore wireless start
+  if (!g_localMacro[0]) return;
+  char name[21]; strncpy(name, g_localMacro, 20); name[20]=0;
+  // Override practice start from packet when practice checkpoint / start frame provided
+  if (pkt.startPct > 0 && pkt.startPct < 100) g_pracStartPct = pkt.startPct;
+  if (!openLocalMacro(name)) return;
+  if (pkt.startFrame > 0) {
+    // Seek to wireless start frame within already-opened macro
+    g_macroFile.seek(12); // after PAM header
+    g_eventIndex = 0;
+    g_haveNext = false;
+    g_pracStartFrame = pkt.startFrame;
+    while (readNextEvent()) {
+      if (g_nextFrame >= g_pracStartFrame) break;
+    }
+  }
+  g_wirelessStartFrame = g_pracStartFrame;
+  g_playMode = MODE_STANDALONE;
+  g_soloPaused = false;
+  g_pressCount = 0;
+  // Both: wireless starts clock; light may still fine-correct if armed separately
+  // Wireless-only / Both: start immediately (apply latency compensation by shifting clock)
+  int32_t compUs = (int32_t)(pkt.latencyCompMs + g_wirelessLatencyMs) * 1000;
+  beginAttemptClock();
+  // Positive compensation = device is late → pretend we started earlier
+  if (compUs != 0) {
+    g_startMicros = micros() - (unsigned long)compUs;
+  }
+  g_waitingFlash = false;
+  if (g_syncMode == SYNC_BOTH && g_opticalEnabled) {
+    g_fineCorrectArm = true;
+    g_fineCorrectUntil = millis() + 400;
+  } else {
+    g_fineCorrectArm = false;
+  }
+  g_dirty = true;
+}
+
+void applyWirelessStop(bool hard) {
+  (void)hard;
+  g_soloPaused = true;
+  releaseAll();
+  if (hard) closeMacro();
+  g_dirty = true;
+}
+
+void applyWirelessResume() {
+  g_soloPaused = false;
+  if (g_playMode == MODE_STANDALONE) g_startMicros = micros();
+  g_dirty = true;
+}
+
+void handleUdpSync() {
+  int n = g_udp.parsePacket();
+  if (n < (int)sizeof(PekoSyncPacket)) {
+    if (n > 0) { while (g_udp.available()) g_udp.read(); }
+    return;
+  }
+  PekoSyncPacket pkt;
+  if (g_udp.read((uint8_t*)&pkt, sizeof(pkt)) != (int)sizeof(pkt)) return;
+  if (!pekoMagicOk(pkt)) return;
+  IPAddress rip = g_udp.remoteIP();
+  uint16_t rport = g_udp.remotePort();
+
+  if (pkt.type == PKS_DISCOVER || pkt.type == PKS_PING) {
+    sendSyncAck(rip, rport, pkt);
+    return;
+  }
+  if (pkt.type == PKS_START) {
+    applyWirelessStart(pkt);
+    sendSyncAck(rip, rport, pkt);
+    return;
+  }
+  if (pkt.type == PKS_STOP) {
+    applyWirelessStop((pkt.flags & 0x01) != 0);
+    sendSyncAck(rip, rport, pkt);
+    return;
+  }
+  if (pkt.type == PKS_RESUME) {
+    applyWirelessResume();
+    sendSyncAck(rip, rport, pkt);
+    return;
+  }
+}
+
+// BLE GATT — Nordic-UART-like custom UUIDs (documented in README)
+#define PEKO_BLE_SERVICE_UUID        "70656b6f-0001-4000-8000-00805f9b34fb"
+#define PEKO_BLE_CHAR_UUID           "70656b6f-0002-4000-8000-00805f9b34fb"
+
+class PekoBleCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic* c) override {
+    String v = c->getValue();
+    if (v.length() < (int)sizeof(PekoSyncPacket)) return;
+    PekoSyncPacket pkt;
+    memcpy(&pkt, v.c_str(), sizeof(pkt));
+    if (!pekoMagicOk(pkt)) return;
+    if (pkt.type == PKS_START) applyWirelessStart(pkt);
+    else if (pkt.type == PKS_STOP) applyWirelessStop((pkt.flags & 0x01) != 0);
+    else if (pkt.type == PKS_RESUME) applyWirelessResume();
+    // Keep original timestampMs for client RTT if any
+    pkt.type = PKS_ACK;
+    c->setValue((uint8_t*)&pkt, sizeof(pkt));
+    c->notify();
+  }
+};
+
+class PekoBleServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer*) override { g_bleConnected = true; g_dirty = true; }
+  void onDisconnect(BLEServer* s) override {
+    g_bleConnected = false; g_dirty = true;
+    s->startAdvertising();
+  }
+};
+
+void setupBle() {
+  BLEDevice::init("PekoPresser");
+  BLEServer* server = BLEDevice::createServer();
+  server->setCallbacks(new PekoBleServerCallbacks());
+  BLEService* svc = server->createService(PEKO_BLE_SERVICE_UUID);
+  g_bleChar = svc->createCharacteristic(
+    PEKO_BLE_CHAR_UUID,
+    BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE |
+    BLECharacteristic::PROPERTY_WRITE_NR | BLECharacteristic::PROPERTY_NOTIFY
+  );
+  g_bleChar->setCallbacks(new PekoBleCallbacks());
+  g_bleChar->addDescriptor(new BLE2902());
+  svc->start();
+  BLEAdvertising* adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(PEKO_BLE_SERVICE_UUID);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
 }
 
 void serviceStandalone() {
@@ -399,6 +580,13 @@ void serviceStandalone() {
       beginAttemptClock();
     }
     return;
+  }
+  // Both mode fine-correction window (armed by applyWirelessStart)
+  if (g_fineCorrectArm && millis() < g_fineCorrectUntil && opticalFlashSeen()) {
+    beginAttemptClock();
+    g_fineCorrectArm = false;
+  } else if (g_fineCorrectArm && millis() >= g_fineCorrectUntil) {
+    g_fineCorrectArm = false;
   }
   if (!g_haveNext) return;
   if (g_nextFrame > g_pracEndFrame) {
@@ -614,6 +802,7 @@ void drawScreen() {
         u8g2.print(F(" P:")); u8g2.print(g_pressCount);
         u8g2.setCursor(0, 60);
         if (g_waitingFlash) u8g2.print(F("Wait flash"));
+        else if (g_bleConnected) u8g2.print(F("BLE ok"));
         else u8g2.print(g_playMode==MODE_STANDALONE?F("Solo"):g_playMode==MODE_HOST_SYNC?F("Sync"):(g_sdOk?F("ESP32 SD"):F("No SD")));
         break;
       case PAGE_MACROS:
@@ -650,10 +839,16 @@ void drawScreen() {
       case PAGE_PRACTICE:
         u8g2.print(F("Range ")); u8g2.print(g_pracStartPct); u8g2.print('%');
         u8g2.print('-'); u8g2.print(g_pracEndPct); u8g2.print('%');
-        u8g2.setCursor(0, 35); u8g2.print(F("Slow x"));
+        u8g2.setCursor(0, 30); u8g2.print(F("Slow x"));
         u8g2.print(g_slowMo, 2);
-        u8g2.setCursor(0, 50); u8g2.print(F("Fld ")); u8g2.print(g_pracField);
+        u8g2.setCursor(0, 40); u8g2.print(F("Fld ")); u8g2.print(g_pracField);
         u8g2.print(F(" Opt ")); u8g2.print(g_opticalEnabled?F("ON"):F("OFF"));
+        u8g2.setCursor(0, 50);
+        u8g2.print(F("Sync "));
+        if (g_syncMode==SYNC_WIRELESS) u8g2.print(F("WiFi"));
+        else if (g_syncMode==SYNC_LIGHT) u8g2.print(F("Light"));
+        else u8g2.print(F("Both"));
+        u8g2.print(F(" Wlat ")); u8g2.print(g_wirelessLatencyMs);
         break;
       case PAGE_STATS:
         u8g2.print(F("Att ")); u8g2.print(g_attempts);
@@ -696,6 +891,8 @@ void handleButtons() {
       else if (g_pracField==1 && g_pracEndPct<100) g_pracEndPct++;
       else if (g_pracField==2 && g_slowMo<2.0f) g_slowMo += 0.1f;
       else if (g_pracField==3) g_opticalEnabled = !g_opticalEnabled;
+      else if (g_pracField==4) g_syncMode = (g_syncMode + 1) % 3;
+      else if (g_pracField==5 && g_wirelessLatencyMs < 200) g_wirelessLatencyMs += 5;
     }
     else if (g_page == PAGE_CTRL) { Serial.println(F("!PAUSE")); g_soloPaused=true; releaseAll(); }
     else g_page = (g_page + PAGE_COUNT - 1) % PAGE_COUNT;
@@ -711,6 +908,8 @@ void handleButtons() {
       else if (g_pracField==1 && g_pracEndPct>1) g_pracEndPct--;
       else if (g_pracField==2 && g_slowMo>0.2f) g_slowMo -= 0.1f;
       else if (g_pracField==3) g_opticalEnabled = !g_opticalEnabled;
+      else if (g_pracField==4) g_syncMode = (g_syncMode + 2) % 3;
+      else if (g_pracField==5 && g_wirelessLatencyMs > -200) g_wirelessLatencyMs -= 5;
     }
     else if (g_page == PAGE_CTRL) { Serial.println(F("!RESUME")); g_soloPaused=false; if (g_playMode==MODE_STANDALONE) g_startMicros=micros(); }
     else g_page = (g_page + 1) % PAGE_COUNT;
@@ -724,7 +923,7 @@ void handleButtons() {
     }
     else if (g_page == PAGE_MAP) { applyPreset(g_preset==0?1:0); saveConfig(); }
     else if (g_page == PAGE_PRACTICE) {
-      g_pracField = (g_pracField + 1) % 4;
+      g_pracField = (g_pracField + 1) % 6;
       saveConfig();
     }
     else if (g_page == PAGE_MACROS && g_fileCount) {
@@ -778,7 +977,15 @@ pre{white-space:pre-wrap;font-size:.8rem;opacity:.9}
 <input type=range id=slow min=10 max=200 value=100 oninput="sm.textContent=(this.value/100).toFixed(2)">
 <label>Map preset</label>
 <select id=preset><option value=0>Platformer L/R/J</option><option value=1>2-player jumps</option></select>
-<label><input type=checkbox id=opt checked> Optical sync</label>
+<label><input type=checkbox id=opt checked> Optical sync (light sensor)</label>
+<label>Sync mode</label>
+<select id=syncMode>
+<option value=0>Wireless (UDP/BLE start)</option>
+<option value=1>Light sensor only</option>
+<option value=2>Both (wireless start + light fine-correct)</option>
+</select>
+<label>Wireless latency compensation (ms) <span id=wl></span></label>
+<input type=range id=wlat min=-100 max=200 value=0 oninput="wl.textContent=this.value">
 <button onclick="saveSettings()">Save settings</button>
 </div>
 <div class=card><pre id=st>…</pre></div>
@@ -795,6 +1002,7 @@ async function refresh(){
   pracEnd.value=j.pracEnd; pe.textContent=j.pracEnd;
   slow.value=Math.round(j.slowMo*100); sm.textContent=j.slowMo.toFixed(2);
   preset.value=j.preset; opt.checked=!!j.optical;
+  syncMode.value=j.syncMode; wlat.value=j.wirelessLatencyMs; wl.textContent=j.wirelessLatencyMs;
 }
 function pick(){api('/api/load?name='+encodeURIComponent(macro.value))}
 async function upload(){
@@ -805,7 +1013,8 @@ async function upload(){
 async function saveSettings(){
   const q=new URLSearchParams({
     start:pracStart.value,end:pracEnd.value,slow:slow.value,
-    preset:preset.value,optical:opt.checked?'1':'0'
+    preset:preset.value,optical:opt.checked?'1':'0',
+    syncMode:syncMode.value,wlat:wlat.value
   });
   await api('/api/settings?'+q.toString());
 }
@@ -829,6 +1038,10 @@ void handleStatus() {
   json += "\"preset\":" + String(g_preset) + ",";
   json += "\"optical\":" + String(g_opticalEnabled ? "true" : "false") + ",";
   json += "\"waitingFlash\":" + String(g_waitingFlash ? "true" : "false") + ",";
+  json += "\"syncMode\":" + String(g_syncMode) + ",";
+  json += "\"wirelessLatencyMs\":" + String(g_wirelessLatencyMs) + ",";
+  json += "\"ble\":" + String(g_bleConnected ? "true" : "false") + ",";
+  json += "\"ip\":\"" + (WiFi.getMode()==WIFI_AP ? WiFi.softAPIP().toString() : WiFi.localIP().toString()) + "\",";
   json += "\"files\":[";
   for (uint8_t i = 0; i < g_fileCount; i++) {
     if (i) json += ",";
@@ -908,6 +1121,8 @@ void handleApiSettings() {
   if (server.hasArg("slow")) g_slowMo = constrain(server.arg("slow").toInt(), 10, 200) / 100.0f;
   if (server.hasArg("preset")) applyPreset(server.arg("preset").toInt() == 1 ? 1 : 0);
   if (server.hasArg("optical")) g_opticalEnabled = server.arg("optical") == "1";
+  if (server.hasArg("syncMode")) g_syncMode = constrain(server.arg("syncMode").toInt(), 0, 2);
+  if (server.hasArg("wlat")) g_wirelessLatencyMs = constrain(server.arg("wlat").toInt(), -200, 200);
   saveConfig();
   g_dirty = true;
   server.send(200, "text/plain", "OK");
@@ -954,6 +1169,11 @@ void setupWifi() {
     WiFi.mode(WIFI_AP);
     WiFi.softAP("PekoActuator", "pekopeko");
   }
+  if (MDNS.begin("pekopresser")) {
+    MDNS.addService("peko-sync", "udp", PEKO_SYNC_PORT);
+    MDNS.addService("http", "tcp", 80);
+  }
+  g_udp.begin(PEKO_SYNC_PORT);
   server.on("/", handleRoot);
   server.on("/api/status", handleStatus);
   server.on("/api/start", handleApiStart);
@@ -993,12 +1213,14 @@ void setup() {
     if (g_localMacro[0]) { openLocalMacro(g_localMacro); g_playMode = MODE_IDLE; }
   }
   setupWifi();
+  setupBle();
   Serial.println(F("ACK3"));
   g_dirty = true;
 }
 
 void loop() {
   server.handleClient();
+  handleUdpSync();
   handleSerial();
   handleButtons();
   serviceStandalone();
