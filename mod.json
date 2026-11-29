@@ -5,9 +5,9 @@
 	},
 	"id": "cursor.peko-actuator",
 	"name": "Peko Actuator",
-	"version": "v2.5.0",
+	"version": "v2.6.0",
 	"developer": "Cursor Agent",
-	"description": "3-channel physical solenoid playback with full OLED menu (website optional), µs scheduling, clock sync, and frame-accuracy reporting.",
+	"description": "3-channel solenoid presser in a square finger-lever body; full OLED menu, µs scheduling, clock sync, frame-accuracy reporting.",
 	"tags": ["gameplay", "utility", "offline"],
 	"dependencies": {
 		"geode.node-ids": ">=v1.21.0"

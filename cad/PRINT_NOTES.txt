@@ -1,84 +1,96 @@
-Peko Actuator — 3D print / order notes (v2.2 — unified L-bridge body)
+Peko Actuator — 3D print / order notes (v2.6 — square finger-lever body)
 ======================================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
-Prefer PLA (cheap) or PETG (tougher for the cantilever arm). TPU optional
-for damping_pad.
+Prefer PLA+ or PETG for the body and levers. TPU optional for damping_pad.
 
-UNIFIED BODY (ONE PIECE)
-------------------------
-File: unified_body.stl
-Envelope: **≈ 282 × 120 × 66 mm**
-  - Square electronics box: 120 × 120 × ~36.6 mm (floor + walls)
-  - Integrated L-bridge arm + 3× Adafruit #412 clamps at **19.05 mm** pitch
-  - Reach (box right wall → first clamp center): **95 mm**
-  - Cable trunk from clamps → pillar → box right wall
-  - Rounded corners, chamfered rim, M3 lid bosses, foam pockets in clamps
+SQUARE BODY (NO PROTRUDING ARM)
+-------------------------------
+File: square_body.stl
+Envelope: **≈ 120 × 120 × 53.2 mm**
+  - outer_size 120, floor 2.8 + inner 48 + lid 2.4
+  - 3× Adafruit #412 cradles inside (horizontal, plunger toward front)
+  - Common M3 axle pivots 3× finger levers @ **19.05 mm** pitch
+  - Finger slots in floor/front wall; PCB standoffs in rear half
+  - OLED window + 3 button holes on lid; SD/USB/barrel on rear wall
 
-Lid (separate): enclosure_lid.stl ≈ 120 × 120 × 3.8 mm
-Height shims (optional, ×4): height_shim_2mm.stl / height_shim_4mm.stl
-  (14 × 14 × 2 or 4 mm — stack under rubber feet for key-height tweak)
+Lid: enclosure_lid.stl ≈ 120 × 120 × 2.4 mm (+ lip)
+Finger lever: finger_lever.stl — **print 3×**
+Height shims (optional): height_shim_2mm.stl / height_shim_4mm.stl
 
-OBSOLETE (removed from stl/)
-----------------------------
-arm_tower.stl, arm_rail.stl, solenoid_clamp.stl, enclosure_base.stl
-(geometry lives inside unified_body; legacy .scad kept for reference)
+LEVER MATH
+----------
+  L_in  = 18 mm (pivot → plunger pad)
+  L_out = 22 mm (pivot → fingertip)
+  ratio = 22/18 ≈ **1.22**
+  usable plunger stroke ≈ 3.2 mm → tip travel ≈ **3.9 mm** (stops ≈ 3.5–4 mm)
+  F_tip ≈ F_plunger / 1.22
+  Added latency from lever mass ≈ **2–4 ms** — v2.4+ lead calibration compensates.
+
+RETURN SPRING
+-------------
+Each lever has a hook; case has matching posts on a crossbar.
+Use one of:
+  - small extension spring (~10–15 mm free length, light pull), or
+  - #8 rubber band / hair band looped hook-to-post, or
+  - rely on #412 internal return spring if the plunger stays coupled to the pad
+Optional: torsion spring on the M3 axle (advanced).
+
+OBSOLETE
+--------
+unified_body.stl / L-bridge arm / separate clamps — replaced by square_body.
+Legacy OpenSCAD: peko_unified_body.scad (reference only).
 
 QUANTITY (one full 3-key kit)
 ----------------------------
-1× unified_body.stl          ★ primary print
+1× square_body.stl           ★ primary print
 1× enclosure_lid.stl
-0–4× height_shim_2mm.stl     (and/or 4mm — only if tips sit high/low)
-3× quiet_plunger_tip.stl     (or plunger_tip.stl; Ø5 shaft)
-3× damping_pad.stl           (or cut foam ~20×3×8 mm)
+3× finger_lever.stl          ★ one per channel
+0–4× height_shim_2mm/4mm     (feet height tweak)
+3× quiet_plunger_tip.stl     (or plunger_tip; Ø5 stub on lever)
+3× damping_pad.stl           (optional foam under case / keys)
 3× key_saddle_*.stl          (match key widths; often 3× 1u)
 1× sensor_holder.stl
 1× sensor_suction_ring.stl   (optional)
-1× servo_mount.stl           (optional — servo path unused by default)
+
+HARDWARE (not printed) — ADDITIONS FOR v2.6
+-------------------------------------------
+1× M3 × 55–70 mm axle (or threaded rod) through side holes + pivot rail
+  — or 3× M3 × 16–20 shoulder screws if you prefer per-lever axles
+4× M3 locknuts / nyloc + washers (axle retainers outside the walls)
+6–8× M3 × 8–12 for lid + #412 mount tabs
+3× light extension springs (or rubber bands) for lever return
+3× rubber/foam discs ~5 mm Ø × 2 mm for quiet tips
+4× rubber feet Ø11 for floor recesses
+Optional: 3× M3 grub/set screws as tip-height fine adjust (tap lever tip)
 
 MATERIAL / SETTINGS
 -------------------
 - Layer height: 0.2 mm
 - Nozzle: 0.4 mm
-- Infill: 20% body (arm beam 30%+ recommended); lid 15%
-- Walls: ≥3 on body (cantilever strength)
-- Supports: **tree/organic under the arm beam + clamp cradles only**
-  (box floor on bed — see orientation). Tip chamfer reduces support mass.
-- damping_pad: TPU 95A if available; else foam
+- Infill: 20–25% body; **levers 40%+** (stiffness / low flex latency)
+- Walls: ≥3 on body and levers
+- Supports: usually **none** for body (floor on bed). Lid none.
+  Levers: print on side (axle hole vertical) — minimal supports in tip stub
+  if your slicer asks; often none with bridging.
 
 ORIENTATION ON BED
 ------------------
-unified_body         — **electronics-box floor flat on bed**
-                       Arm cantilever needs supports underneath.
-                       Bed ≥ ~285 × 125 mm.
-enclosure_lid        — outer top face up (OLED / buttons up)
-height_shim_*        — flat on bed
+square_body          — floor flat on bed (120×120 footprint)
+enclosure_lid        — outer top face up
+finger_lever ×3      — flat on the large face (axle hole parallel to bed Z)
+height_shim_*        — flat
 quiet_plunger_tip    — standing on shaft end (pocket up)
 key_saddle_*         — plate flat (socket up)
-sensor_holder        — flange flat on bed
 
-HARDWARE (not printed)
-----------------------
-M3 screws/nuts for lid; rubber feet (Ø11 recesses);
-double-sided tape under saddles; 20 mm suction cup for sensor (optional);
-rubber/foam discs (~5 mm Ø × 2 mm) for quiet tips;
-M3 through #412 mounting tabs into clamp ears (28 mm span ±2 mm slots).
-
-PRINT COST IMPACT (ballpark)
-----------------------------
-Old kit: separate base + tower + rail + 3 clamps ≈ 5 structural prints,
-  ~120–160 g PLA total for those parts, more assembly time / service fees.
-New kit: **1 structural body** ≈ **150–190 g PLA** (measured solid ≈ mid
-  of that range depending on slicer infill) + small lid (~25 g) + shims.
-  Filament grams similar or slightly higher; **print-service line items
-  drop** (one large job vs five), assembly is just lid + drop-in solenoids.
-  Expect roughly **±10–20%** material cost vs the old multi-piece set,
-  and **lower** labor / per-part handling fees at JLC3DP-style services.
+PRINT COST IMPACT
+-----------------
+One 120×120 body (~80–110 g PLA) + lid (~20 g) + 3 levers (~8 g each)
+vs old L-bridge ~150–190 g. **Smaller bed** (no 285 mm reach). Cheaper
+and easier for most print services.
 
 SOURCES
 -------
-OpenSCAD: peko_unified_body.scad (primary), peko_key_adapter.scad,
-          peko_sensor_holder.scad, peko_arm.scad (damping_pad / legacy),
-          assembly_preview.scad
-Re-export: ./export_stls.sh
-Previews: previews/unified_body.png, assembly_preview.png
+OpenSCAD: peko_square_fingers.scad (primary), peko_key_adapter.scad,
+          peko_sensor_holder.scad, assembly_preview.scad
+Regenerate: ./export_stls.sh   (emits binary STLs)

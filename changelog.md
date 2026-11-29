@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.6.0
+
+- **Square finger-lever body** (~120×120×53 mm): 3× #412 solenoids inside; pivoting levers tap keys at 19.05 mm pitch — **no protruding arm**
+- Lever ratio \(L_\mathrm{out}/L_\mathrm{in}=22/18\approx1.22\) (~3.9 mm tip travel); return springs/bands; +2–4 ms latency absorbed by lead calib
+- New STLs: `square_body`, `finger_lever`×3; removed `unified_body` L-bridge; binary STL export; assembly + cutaway previews
+- Docs/BOM: M3 axle, springs; PRINT_NOTES, README, BUILD_GUIDE assembly updated
+
 ## v2.5.0
 
 - **Full OLED menu** mirrors the web UI / JSON API (macros, playback, sync, calib, practice, test, map, stats, Wi-Fi scan + on-screen keyboard, BLE, system/factory reset)

@@ -47,6 +47,9 @@ You will:
 | Buck converter 12 V → 5 V (Mini360 or LM2596) | 1 | Safe 5 V for the ESP32 |
 | 0.96" SSD1306 OLED (I2C) | 1 | Tiny screen for menus |
 | Tactile buttons (12×12 mm is fine) | 3 | Up / Down / Select |
+| **M3 × 55–70 mm axle** (or threaded rod) | 1 | Common finger-lever pivot |
+| M3 locknuts + washers | 4 | Axle ends |
+| Light extension springs ~10–15 mm **or** rubber bands | 3 | Lever return |
 | microSD SPI module + microSD card (FAT32) | 1 | Stores macros |
 | TEMT6000 or LDR light sensor module | 1 | Sees the flash on screen |
 | Screw terminals, jumper wires, breadboard **or** the custom PCB | — | Connecting things |
@@ -75,20 +78,23 @@ If you want fewer messy wires:
 
 Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local library, etc.) **or** print them yourself.
 
-**Print one full kit** — the structural frame is now **one STL** (box + arm + 3 clamps).
+**Print one full kit** — square body (no arm) + lid + **3 finger levers**.
 
 | File | Qty | Notes |
 | --- | ---: | --- |
-| `unified_body.stl` | 1 | ≈ **282 × 120 × 66 mm** L-bridge; bed ≥ 285×125 mm |
-| `enclosure_lid.stl` | 1 | Matching **120×120** lid (flush OLED + buttons) |
-| `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet for tip height |
+| `square_body.stl` | 1 | ≈ **120 × 120 × 53 mm** — fits normal beds |
+| `enclosure_lid.stl` | 1 | OLED window + 3 buttons |
+| `finger_lever.stl` | **3** | One per channel; Ø5 tip stub |
+| `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet |
 | `quiet_plunger_tip.stl` | 3 | |
 | `damping_pad.stl` | 3 | or cut foam instead |
 | `key_saddle_1u.stl` (or wider) | 3 | |
 | `sensor_holder.stl` | 1 | |
 | `sensor_suction_ring.stl` | 0–1 | |
 
-Settings: **PLA or PETG**, **0.2 mm** layers, **20%+** infill on the body (**≥3 walls**), **tree supports under the arm** when the box floor is on the bed. Details: `cad/PRINT_NOTES.txt`.
+**Also buy:** 1× **M3×55–70 mm axle**, locknuts/washers, 3× light return springs (or rubber bands).
+
+Settings: **PLA+ or PETG**, **0.2 mm** layers, body **20–25%** infill (**≥3 walls**), levers **40%+**. Floor on bed — **no arm supports**. Details: `cad/PRINT_NOTES.txt`.
 
 ---
 
@@ -180,41 +186,44 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 ## Step 4 — Assemble the 3D parts
 
-1. **Unified body (one piece)**  
-   - Screw the ESP32 carrier PCB into the standoffs inside the square box end of `unified_body`.  
-   - Drop each Adafruit **#412** into its integrated cradle (already spaced at **19.05 mm**) with the **plunger pointing down**. Bolt the frame’s mounting tabs through the M3 slots.  
-   - Route the three coil wires (and optical cable) through the **cable trunk** along the arm into the box.  
-   - Seat the OLED flush in the lid window; poke the three buttons through the front holes.  
-   - Close with `enclosure_lid` and four corner M3 screws. Stick rubber feet in the underside recesses.  
-   - If tips sit too high/low on your keys, stack `height_shim_2mm` / `_4mm` under the feet.
+1. **Square body + levers**  
+   - Screw the ESP32 carrier PCB onto the **rear** standoffs inside `square_body` (OLED/buttons face up with the lid).  
+   - Drop each Adafruit **#412** into its cradle (spaced **19.05 mm**), **plunger toward the front** (keyboard side). Bolt mounting tabs with M3.  
+   - Slide each `finger_lever` into its floor/front slot so the pivot hole lines up with the axle tunnel.  
+   - Pass one **M3×55–70 mm axle** through the side wall → all three levers → other wall; secure with washers + locknuts.  
+   - Hook a light **return spring** (or rubber band) from each lever hook to the matching post on the crossbar.  
+   - Route coil wires to the MOSFET terminals; keep them clear of the levers.  
+   - Seat the OLED in the lid window; poke the three buttons through. Close with `enclosure_lid` + corner M3. Add rubber feet.  
+   - Height: stack `height_shim_*` under feet, or nudge tip angle slightly, so fingertips just clear the keys.
 
 2. **Soft tips**  
-   - Press a foam/rubber disc into each `quiet_plunger_tip` pocket.  
-   - Push each tip onto the Ø5 mm plunger.  
-   - Drop a `damping_pad` (or foam scrap) into each clamp’s foam pocket.
+   - Press a foam/rubber disc into each `quiet_plunger_tip`.  
+   - Push each tip onto the lever’s **Ø5 mm stub** (not onto the solenoid shaft).
 
 3. **Key saddles**  
    - Stick a `key_saddle` on each target keycap with double-sided tape.  
-   - Aim so the tip hits the raised cup in the middle.
+   - Place the **box just behind** the key row so the three fingertips hit the saddle cups at 19.05 mm pitch.
 
 4. **Light sensor**  
    - Snap the sensor into `sensor_holder`.  
    - Stick or suction-cup it on the **corner of the monitor** where the white flash will appear.
 
-Peek at `cad/previews/assembly_preview.png` and `cad/previews/unified_body.png`.
+Peek at `cad/previews/assembly_preview.png`, `cutaway.png`, and `square_body.png`.
+
+**Lever note:** tip travel ≈ 3.5–4 mm; extra ≈ 2–4 ms latency vs a direct plunger — run **Calibrate** on the OLED/web (v2.4+) so lead times absorb it.
 
 ---
 
-## Step 5 — Mount over the keyboard
+## Step 5 — Mount on the keyboard
 
-1. Place the **box** on the desk so the arm hangs over the three keys you chose  
-   - Platformer default: **Left**, **Right**, **Jump** (often A / D / Space or your binds)  
+1. Set the **square body** on the desk **behind** the three keys  
+   - Platformer default: **Left**, **Right**, **Jump**  
    - Two-player default: P1 jump, P2 jump, spare  
-2. Tips should rest just above the saddles (a tiny air gap is OK). Use height shims under the feet if needed.  
-3. Confirm the body is not wobbling; a small weight on the box helps if the desk is slick.  
+2. Fingertips should rest just above the saddles. Use height shims if needed.  
+3. Confirm no wobble; a small weight on the box helps on slick desks.  
 4. Plug in **12 V**, then confirm the OLED wakes up.
 
-On the OLED (**v2.5 full menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the solenoid should click. Open **System** to confirm firmware **2.5.0**.
+On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the fingertip should tap. **System** shows FW **2.6.0**.
 
 ---
 

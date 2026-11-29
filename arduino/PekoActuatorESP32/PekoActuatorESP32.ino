@@ -142,7 +142,7 @@ uint8_t g_btnPrev = 0x07;
 unsigned long g_btnMs = 0;
 unsigned long g_testReleaseAt = 0;
 uint8_t g_testCh = 0;
-const char* FIRMWARE_VERSION = "2.5.0";
+const char* FIRMWARE_VERSION = "2.6.0";
 
 struct CfgBlob {
   char magic[4]; // CFG5 (CFG4 still loadable)

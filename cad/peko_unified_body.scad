@@ -1,4 +1,7 @@
 // ============================================================
+// LEGACY (v2.2–v2.5) — superseded by peko_square_fingers.scad (v2.6).
+// Kept for reference only; export_stls.sh no longer emits unified_body.
+// ============================================================
 // Peko Actuator — UNIFIED one-piece body (OpenSCAD)
 // Square 120×120 electronics base + integrated L-bridge arm
 // carrying 3× Adafruit #412 solenoid clamps at 19.05 mm pitch.

@@ -195,7 +195,10 @@ Stick a **TEMT6000** or LDR module to the screen with the printed **sensor_holde
 | KF301-2P screw terminals | 4 | VIN + 3 coils (PCB) |
 | 100 µF 25 V + 10 µF 16 V | 1+1 | Bulk caps |
 | Carrier PCB `pcb/` | 1 | Gerbers: `pcb/peko_carrier_gerbers.zip` |
-| M3 screws/nuts, rubber feet, tape | assorted | |
+| M3 screws/nuts, rubber feet, tape | assorted | Lid + #412 tabs |
+| **M3 × 55–70 mm axle** (or threaded rod) | 1 | Common lever pivot through case |
+| M3 locknuts / washers | 4 | Axle retainers |
+| Light extension springs ~10–15 mm (or rubber bands) | 3 | Lever return |
 | Foam/rubber discs ~5×2 mm | 3 | Quiet tip pads |
 | 20 mm suction cup | 0–1 | Sensor mount |
 | Printed parts (see below) | — | `cad/stl/` |
@@ -244,24 +247,30 @@ Level auto-upload names: `<levelId>_<sanitizedName>.pam` on the SD `/macros/` fo
 
 ---
 
-## 3D-printed parts
+## 3D-printed parts (v2.6 square finger-lever)
 
-STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh`.
+STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh` (binary STLs).
 
-**Primary print is one piece:** square electronics box + L-bridge arm + 3× #412 clamps.
+**Everything fits in one square body** — no protruding arm. Three #412 solenoids sit inside; each plunger pushes a pivoting **finger lever** that exits the front/floor and taps a key at **19.05 mm** pitch.
 
 | STL | Role |
 | --- | --- |
-| `unified_body` | **One-piece** body ≈ **282 × 120 × 66 mm** — 120×120 box + arm + 3 clamps @ 19.05 mm |
-| `enclosure_lid` | Matching **120×120** lid (flush OLED + buttons) |
-| `height_shim_2mm` / `_4mm` | Optional foot shims for key-height tweak (×0–4) |
-| `damping_pad` ×3 | TPU/foam insert in clamp pockets |
-| `quiet_plunger_tip` ×3 | Pocket for rubber/foam pad |
-| `key_saddle_*` ×3 | Strike targets |
+| `square_body` | **One-piece** ≈ **120 × 120 × 53 mm** — cradles, axle rail, PCB mounts, finger slots |
+| `enclosure_lid` | 120×120 lid (OLED window + 3 buttons) |
+| `finger_lever` ×3 | Pivot levers; Ø5 tip stub for quiet tips |
+| `height_shim_2mm` / `_4mm` | Optional foot shims |
+| `quiet_plunger_tip` ×3 | Foam/rubber pad pocket |
+| `key_saddle_*` ×3 | Strike targets on keycaps |
+| `damping_pad` ×3 | Optional foam |
 | `sensor_holder` (+ suction ring) | Screen optical sensor |
-| `servo_mount` | Optional |
 
-Print `unified_body` with the **box floor on the bed**; use tree supports under the cantilever only. See `cad/PRINT_NOTES.txt`.
+**Lever math:** \(L_\mathrm{in}=18\,\mathrm{mm}\), \(L_\mathrm{out}=22\,\mathrm{mm}\), ratio ≈ **1.22** → ~3.2 mm plunger → ~3.9 mm tip (stops ≈ 3.5–4 mm). Extra latency ≈ **2–4 ms** (lever mass); **v2.4+ lead calib** absorbs it.
+
+Print `square_body` floor-down (no arm supports). Levers: 40%+ infill. See `cad/PRINT_NOTES.txt`.
+
+![Assembly](cad/previews/assembly_preview.png)
+![Cutaway](cad/previews/cutaway.png)
+![Body](cad/previews/square_body.png)
 
 ---
 
