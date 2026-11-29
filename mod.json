@@ -1,0 +1,89 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "cursor.peko-actuator",
+	"name": "Peko Actuator",
+	"version": "v1.0.0",
+	"developer": "Cursor Agent",
+	"description": "Plays Pekobot/xdBot macros by driving a physical Arduino key actuator over USB serial.",
+	"tags": ["gameplay", "utility", "offline"],
+	"links": {
+		"source": "https://github.com/"
+	},
+	"dependencies": {
+		"geode.node-ids": ">=v1.21.0"
+	},
+	"settings": {
+		"serial-title": {
+			"type": "title",
+			"name": "Serial / Arduino"
+		},
+		"com-port": {
+			"name": "COM port",
+			"description": "Windows serial port for the Arduino (e.g. COM3). Leave empty to auto-pick the first available COM port.",
+			"type": "string",
+			"default": "COM3"
+		},
+		"baud-rate": {
+			"name": "Baud rate",
+			"description": "Must match the Arduino sketch (default 115200).",
+			"type": "int",
+			"default": 115200,
+			"min": 9600,
+			"max": 1000000
+		},
+		"actuator-type": {
+			"name": "Actuator type",
+			"description": "Sent to the Arduino as config. Servo = SG90 on pin 9. Solenoid = MOSFET-driven coil.",
+			"type": "string",
+			"default": "servo",
+			"one-of": ["servo", "solenoid"]
+		},
+		"latency-title": {
+			"type": "title",
+			"name": "Timing"
+		},
+		"latency-offset-ms": {
+			"name": "Latency offset (ms)",
+			"description": "Commands are sent this many milliseconds before the recorded frame so the actuator can finish moving. Use Calibration in the in-game panel to measure.",
+			"type": "float",
+			"default": 40.0,
+			"min": 0.0,
+			"max": 250.0,
+			"control": {
+				"slider": true,
+				"slider-step": 1.0
+			}
+		},
+		"min-press-spacing-ms": {
+			"name": "Min press spacing (ms)",
+			"description": "Hardware floor for press→press or press→release→press. Macros denser than this show a warning. Typical SG90 ≈ 80–120 ms; solenoid ≈ 25–50 ms.",
+			"type": "float",
+			"default": 80.0,
+			"min": 10.0,
+			"max": 300.0,
+			"control": {
+				"slider": true,
+				"slider-step": 5.0
+			}
+		},
+		"playback-title": {
+			"type": "title",
+			"name": "Playback"
+		},
+		"jump-only": {
+			"name": "Jump only (ignore left/right)",
+			"description": "A single physical actuator can only hit one key. When enabled, only button 1 (jump) for player 1 is sent. Left/right and player 2 are skipped with a count in the status line.",
+			"type": "bool",
+			"default": true
+		},
+		"auto-connect": {
+			"name": "Auto-connect on playback",
+			"description": "Open the serial port when playback is enabled.",
+			"type": "bool",
+			"default": true
+		}
+	}
+}

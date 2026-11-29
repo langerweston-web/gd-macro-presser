@@ -1,0 +1,21 @@
+# Build
+build/
+out/
+cmake-build-*/
+.cache/
+
+# Geode / IDE
+.vscode/
+.idea/
+*.user
+*.suo
+compile_commands.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local macros / secrets
+macros/
+*.geode
+!logo.png
