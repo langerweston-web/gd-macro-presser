@@ -75,22 +75,20 @@ If you want fewer messy wires:
 
 Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local library, etc.) **or** print them yourself.
 
-**Print one full kit**
+**Print one full kit** — the structural frame is now **one STL** (box + arm + 3 clamps).
 
-| File | Qty |
-| --- | ---: |
-| `enclosure_base.stl` | 1 | Square **120×120×~37 mm** case |
+| File | Qty | Notes |
+| --- | ---: | --- |
+| `unified_body.stl` | 1 | ≈ **282 × 120 × 66 mm** L-bridge; bed ≥ 285×125 mm |
 | `enclosure_lid.stl` | 1 | Matching **120×120** lid (flush OLED + buttons) |
-| `arm_tower.stl` | 1 |
-| `arm_rail.stl` | 1 |
-| `solenoid_clamp.stl` | 3 |
-| `quiet_plunger_tip.stl` | 3 |
-| `damping_pad.stl` | 3 (or cut foam instead) |
-| `key_saddle_1u.stl` (or wider sizes) | 3 |
-| `sensor_holder.stl` | 1 |
-| `sensor_suction_ring.stl` | 0–1 |
+| `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet for tip height |
+| `quiet_plunger_tip.stl` | 3 | |
+| `damping_pad.stl` | 3 | or cut foam instead |
+| `key_saddle_1u.stl` (or wider) | 3 | |
+| `sensor_holder.stl` | 1 | |
+| `sensor_suction_ring.stl` | 0–1 | |
 
-Settings that usually work: **PLA**, **0.2 mm** layers, **15–20%** infill, **no supports** if you orient parts as in `cad/PRINT_NOTES.txt`.
+Settings: **PLA or PETG**, **0.2 mm** layers, **20%+** infill on the body (**≥3 walls**), **tree supports under the arm** when the box floor is on the bed. Details: `cad/PRINT_NOTES.txt`.
 
 ---
 
@@ -177,42 +175,38 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 ## Step 4 — Assemble the 3D parts
 
-1. **Electronics box (square 120×120 mm)**  
-   - Screw the ESP32 carrier PCB into the standoffs in `enclosure_base`.  
-   - Seat the OLED flush in the lid window; poke the three aligned buttons through the front holes.  
-   - Plug USB / DC jack on the left; microSD from the front; route solenoid + sensor cables out the right slot.  
-   - Close with `enclosure_lid` and four corner M3 screws. Stick rubber feet in the underside recesses.
+1. **Unified body (one piece)**  
+   - Screw the ESP32 carrier PCB into the standoffs inside the square box end of `unified_body`.  
+   - Drop each Adafruit **#412** into its integrated cradle (already spaced at **19.05 mm**) with the **plunger pointing down**. Bolt the frame’s mounting tabs through the M3 slots.  
+   - Route the three coil wires (and optical cable) through the **cable trunk** along the arm into the box.  
+   - Seat the OLED flush in the lid window; poke the three buttons through the front holes.  
+   - Close with `enclosure_lid` and four corner M3 screws. Stick rubber feet in the underside recesses.  
+   - If tips sit too high/low on your keys, stack `height_shim_2mm` / `_4mm` under the feet.
 
-2. **Arm tower + rail**  
-   - Stand `arm_tower` on the desk behind the keyboard.  
-   - Bolt `arm_rail` to the tower height slot (M3). Raise or lower so tips barely clear the keys.  
-   - Slide **three** `solenoid_clamp`s (Adafruit **#412** shaped) onto the rail slot. Space them ~19 mm apart for normal 1u keys. Tighten.  
-   - Drop each #412 into its cradle with the **plunger pointing down**. Bolt the frame’s mounting tabs through the clamp’s M3 slots (slots forgive small pitch differences).
-
-3. **Soft tips**  
+2. **Soft tips**  
    - Press a foam/rubber disc into each `quiet_plunger_tip` pocket.  
    - Push each tip onto the Ø5 mm plunger.  
    - Drop a `damping_pad` (or foam scrap) into each clamp’s foam pocket.
 
-4. **Key saddles**  
-   - Stick a `key_saddle` on each target keycap with double-sided tape (lips help grip).  
+3. **Key saddles**  
+   - Stick a `key_saddle` on each target keycap with double-sided tape.  
    - Aim so the tip hits the raised cup in the middle.
 
-5. **Light sensor**  
+4. **Light sensor**  
    - Snap the sensor into `sensor_holder`.  
-   - Stick or suction-cup it on the **corner of the monitor** where the white flash will appear (top-left of the game window).
+   - Stick or suction-cup it on the **corner of the monitor** where the white flash will appear.
 
-Peek at `cad/previews/assembly_preview.png` if you want a picture of the whole setup.
+Peek at `cad/previews/assembly_preview.png` and `cad/previews/unified_body.png`.
 
 ---
 
 ## Step 5 — Mount over the keyboard
 
-1. Place the tower so the rail hangs over the three keys you chose  
+1. Place the **box** on the desk so the arm hangs over the three keys you chose  
    - Platformer default: **Left**, **Right**, **Jump** (often A / D / Space or your binds)  
    - Two-player default: P1 jump, P2 jump, spare  
-2. Lower the rail until each soft tip rests just above its saddle (a tiny air gap is OK).  
-3. Confirm the enclosure is not wobbling; add a weight or more tape under the tower base if needed.  
+2. Tips should rest just above the saddles (a tiny air gap is OK). Use height shims under the feet if needed.  
+3. Confirm the body is not wobbling; a small weight on the box helps if the desk is slick.  
 4. Plug in **12 V**, then confirm the OLED wakes up.
 
 On the OLED: flip through pages with Up/Down. **Test** page → Select should click one channel.
@@ -320,7 +314,8 @@ Try a slow practice range first (Practice start/end % and slow-mo in settings).
 | BLE bridge finds nothing | Adapter on? Close other BLE apps; device name **PekoPresser**; `pip install bleak` |
 | SD empty on device | Card FAT32? Folder `/macros`? File ends with `.pam`? |
 | Too loud | Use quiet tips + foam pads; lower press duration on OLED Duration page |
-| Wrong keys | Change map preset (platformer vs 2-player); slide clamps to the right caps |
+| Wrong keys | Change map preset (platformer vs 2-player); shift the whole body so clamps sit over the right caps |
+| Arm droops / tips too low | Print in PETG or raise body infill/walls; add height shims under feet |
 
 ---
 
@@ -331,7 +326,7 @@ Try a slow practice range first (Practice start/end % and slow-mo in settings).
 - [ ] Optional PCB ordered from gerbers zip  
 - [ ] Firmware uploaded; Serial shows `ACK3`  
 - [ ] Wiring matches pin table; common GND  
-- [ ] Enclosure + 3 clamps on rail + saddles + sensor mounted  
+- [ ] Unified body + lid + 3 solenoids + saddles + sensor mounted  
 - [ ] Geode mod installed; COM port set  
 - [ ] Macro loaded; calibration done  
 - [ ] First clear attempt with auto-start or manual Play  

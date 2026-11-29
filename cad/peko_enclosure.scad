@@ -1,9 +1,8 @@
 // ============================================================
-// Peko Actuator — square enclosure (clean aesthetic)
+// Peko Actuator — square enclosure (LEGACY modules / lid reference)
+// Prefer peko_unified_body.scad for printing: one-piece base+arm+clamps.
+// This file remains for the standalone lid geometry and historical dims.
 // Outer footprint: square (outer_size × outer_size)
-// Fits ESP32 carrier PCB 100×70 mm + OLED + 3 buttons + SD + DC jack
-// Solenoid clamps stay on the separate rail arm (see peko_arm.scad);
-// rear cable exit + optional rail-link bosses face the keyboard arm.
 // ============================================================
 
 /* [Board] */

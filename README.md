@@ -188,18 +188,20 @@ Level auto-upload names: `<levelId>_<sanitizedName>.pam` on the SD `/macros/` fo
 
 STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh`.
 
+**Primary print is one piece:** square electronics box + L-bridge arm + 3× #412 clamps.
+
 | STL | Role |
 | --- | --- |
-| `enclosure_base/lid` | Square **120×120 mm** case (R10 corners, chamfer, flush OLED) |
-| `arm_tower` + `arm_rail` | Slotted rail for 3 sliding clamps |
-| `solenoid_clamp` ×3 | Adafruit #412 cradle (~30×34.5×36.9 mm print) + M3 tab slots + foam pocket |
-| `damping_pad` ×3 | TPU/foam insert |
+| `unified_body` | **One-piece** body ≈ **282 × 120 × 66 mm** — 120×120 box + arm + 3 clamps @ 19.05 mm |
+| `enclosure_lid` | Matching **120×120** lid (flush OLED + buttons) |
+| `height_shim_2mm` / `_4mm` | Optional foot shims for key-height tweak (×0–4) |
+| `damping_pad` ×3 | TPU/foam insert in clamp pockets |
 | `quiet_plunger_tip` ×3 | Pocket for rubber/foam pad |
 | `key_saddle_*` ×3 | Strike targets |
 | `sensor_holder` (+ suction ring) | Screen optical sensor |
 | `servo_mount` | Optional |
 
-See `cad/PRINT_NOTES.txt` for orientation and quantities.
+Print `unified_body` with the **box floor on the bed**; use tree supports under the cantilever only. See `cad/PRINT_NOTES.txt`.
 
 ---
 

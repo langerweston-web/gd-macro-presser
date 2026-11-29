@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.0
+
+- **Unified L-bridge print**: one `unified_body.stl` merges 120×120 box + arm + 3× #412 clamps (19.05 mm pitch, cable trunk, foam pockets)
+- Separate only: lid, optional height shims, tips/saddles/pads/sensor — removed obsolete tower/rail/clamp/base STLs
+- Updated PRINT_NOTES, previews, BUILD_GUIDE assembly
+
 ## v2.1.0
 
 - **Wireless attempt sync**: UDP PKS1 packets (START/STOP/RESUME/DISCOVER/PING/ACK) on port 42150; mDNS `pekopresser.local`; broadcast discovery

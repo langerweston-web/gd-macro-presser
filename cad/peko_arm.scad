@@ -1,7 +1,9 @@
 // ============================================================
-// Peko Actuator — 3-channel slotted rail arm (OpenSCAD)
-// Solenoid: Adafruit #412 Small Push-Pull 12V (open-frame rectangular)
-// DigiKey envelope: 34.40 × 14.00 × 17.00 mm (L × W × H), shaft Ø5, stroke 5.5
+// Peko Actuator — LEGACY separate arm / clamp modules (OpenSCAD)
+// The production print is now peko_unified_body.scad (box+arm+3 clamps).
+// This file still exports damping_pad + optional servo_mount, and keeps
+// #412 clamp geometry as reference.
+// Solenoid: Adafruit #412 — 34.40 × 14.00 × 17.00 mm, shaft Ø5, stroke 5.5
 // https://www.adafruit.com/product/412
 // ============================================================
 

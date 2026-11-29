@@ -5,7 +5,7 @@
 	},
 	"id": "cursor.peko-actuator",
 	"name": "Peko Actuator",
-	"version": "v2.1.0",
+	"version": "v2.2.0",
 	"developer": "Cursor Agent",
 	"description": "3-channel physical solenoid playback for Pekobot/xdBot/GDR macros over USB serial + SD, with Wi-Fi UDP / BLE attempt sync.",
 	"tags": ["gameplay", "utility", "offline"],

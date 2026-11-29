@@ -1,65 +1,84 @@
-Peko Actuator — 3D print / order notes (v2.1 — square enclosure)
-=================================================================
+Peko Actuator — 3D print / order notes (v2.2 — unified L-bridge body)
+======================================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
-Prefer PLA (cheap) or PETG (tougher for the arm). TPU optional for damping_pad.
+Prefer PLA (cheap) or PETG (tougher for the cantilever arm). TPU optional
+for damping_pad.
 
-ENCLOSURE (SQUARE)
-------------------
-Outer footprint: **120 × 120 mm** (equal width and depth)
-enclosure_base  ≈ 120 × 120 × 36.6 mm
-enclosure_lid   ≈ 120 × 120 × 3.8 mm
-Rounded vertical corners (R10), chamfered top rim, flush OLED window,
-aligned button row, vent slots, M3 corner bosses.
-Fits carrier PCB 100×70 mm inside with clearance.
-(Previous rectangular box was ~110×88 mm — square is larger bed footprint
- and a bit more filament / print-service cost.)
+UNIFIED BODY (ONE PIECE)
+------------------------
+File: unified_body.stl
+Envelope: **≈ 282 × 120 × 66 mm**
+  - Square electronics box: 120 × 120 × ~36.6 mm (floor + walls)
+  - Integrated L-bridge arm + 3× Adafruit #412 clamps at **19.05 mm** pitch
+  - Reach (box right wall → first clamp center): **95 mm**
+  - Cable trunk from clamps → pillar → box right wall
+  - Rounded corners, chamfered rim, M3 lid bosses, foam pockets in clamps
+
+Lid (separate): enclosure_lid.stl ≈ 120 × 120 × 3.8 mm
+Height shims (optional, ×4): height_shim_2mm.stl / height_shim_4mm.stl
+  (14 × 14 × 2 or 4 mm — stack under rubber feet for key-height tweak)
+
+OBSOLETE (removed from stl/)
+----------------------------
+arm_tower.stl, arm_rail.stl, solenoid_clamp.stl, enclosure_base.stl
+(geometry lives inside unified_body; legacy .scad kept for reference)
 
 QUANTITY (one full 3-key kit)
 ----------------------------
-1× enclosure_base.stl
+1× unified_body.stl          ★ primary print
 1× enclosure_lid.stl
-1× arm_tower.stl
-1× arm_rail.stl                 (slotted rail for 3 sliding clamps)
-3× solenoid_clamp.stl           (Adafruit #412 rectangular cradle)
-3× quiet_plunger_tip.stl        (or plunger_tip.stl hard tip; Ø5 shaft)
-3× damping_pad.stl              (or cut foam to pocket size ~20×3×8 mm)
-3× key_saddle_*.stl             (match your key widths; often 3× 1u)
+0–4× height_shim_2mm.stl     (and/or 4mm — only if tips sit high/low)
+3× quiet_plunger_tip.stl     (or plunger_tip.stl; Ø5 shaft)
+3× damping_pad.stl           (or cut foam ~20×3×8 mm)
+3× key_saddle_*.stl          (match key widths; often 3× 1u)
 1× sensor_holder.stl
-1× sensor_suction_ring.stl      (optional with suction cup)
-1× servo_mount.stl              (optional — servo is optional on v2)
+1× sensor_suction_ring.stl   (optional)
+1× servo_mount.stl           (optional — servo path unused by default)
 
 MATERIAL / SETTINGS
 -------------------
 - Layer height: 0.2 mm
 - Nozzle: 0.4 mm
-- Infill: 15–20% (arm_tower base: 30%+; enclosure floor 20%)
-- Walls: ≥2
-- Supports: none if oriented as below
-- damping_pad: TPU 95A if available; else cut foam
+- Infill: 20% body (arm beam 30%+ recommended); lid 15%
+- Walls: ≥3 on body (cantilever strength)
+- Supports: **tree/organic under the arm beam + clamp cradles only**
+  (box floor on bed — see orientation). Tip chamfer reduces support mass.
+- damping_pad: TPU 95A if available; else foam
 
 ORIENTATION ON BED
 ------------------
-enclosure_base       — outer floor flat on bed (120×120 footprint)
-enclosure_lid        — outer top face up (OLED window / buttons up)
-arm_tower            — large base flat on bed
-arm_rail             — largest flat face on bed
-solenoid_clamp       — slide plate flat on bed (#412, plunger exit down when mounted)
-HARDWARE NOTE: Adafruit #412 = 34.4×14×17 mm envelope; M3 through tab slots (28 mm span ±2 mm)
+unified_body         — **electronics-box floor flat on bed**
+                       Arm cantilever needs supports underneath.
+                       Bed ≥ ~285 × 125 mm.
+enclosure_lid        — outer top face up (OLED / buttons up)
+height_shim_*        — flat on bed
 quiet_plunger_tip    — standing on shaft end (pocket up)
 key_saddle_*         — plate flat (socket up)
 sensor_holder        — flange flat on bed
-sensor_suction_ring  — flat
 
 HARDWARE (not printed)
 ----------------------
-M3 screws/nuts for lid, tower height, rail clamps; rubber feet (Ø11 recesses);
+M3 screws/nuts for lid; rubber feet (Ø11 recesses);
 double-sided tape under saddles; 20 mm suction cup for sensor (optional);
-rubber/foam discs (~5 mm Ø × 2 mm) for quiet tips.
+rubber/foam discs (~5 mm Ø × 2 mm) for quiet tips;
+M3 through #412 mounting tabs into clamp ears (28 mm span ±2 mm slots).
+
+PRINT COST IMPACT (ballpark)
+----------------------------
+Old kit: separate base + tower + rail + 3 clamps ≈ 5 structural prints,
+  ~120–160 g PLA total for those parts, more assembly time / service fees.
+New kit: **1 structural body** ≈ **150–190 g PLA** (measured solid ≈ mid
+  of that range depending on slicer infill) + small lid (~25 g) + shims.
+  Filament grams similar or slightly higher; **print-service line items
+  drop** (one large job vs five), assembly is just lid + drop-in solenoids.
+  Expect roughly **±10–20%** material cost vs the old multi-piece set,
+  and **lower** labor / per-part handling fees at JLC3DP-style services.
 
 SOURCES
 -------
-OpenSCAD: peko_enclosure.scad, peko_arm.scad, peko_key_adapter.scad,
-          peko_sensor_holder.scad, assembly_preview.scad
+OpenSCAD: peko_unified_body.scad (primary), peko_key_adapter.scad,
+          peko_sensor_holder.scad, peko_arm.scad (damping_pad / legacy),
+          assembly_preview.scad
 Re-export: ./export_stls.sh
-Previews: previews/enclosure_*.png, assembly_preview.png
+Previews: previews/unified_body.png, assembly_preview.png
