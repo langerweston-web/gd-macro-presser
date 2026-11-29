@@ -24,6 +24,8 @@ add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
 setup_geode_mod(${PROJECT_NAME})
 
+# Geode's setup_geode_mod() already linked with the plain signature
+# (GeodeFile.cmake). Mixing PRIVATE/PUBLIC keywords here breaks CMake.
 if (WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32)
+    target_link_libraries(${PROJECT_NAME} ws2_32)
 endif()
