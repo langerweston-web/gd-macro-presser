@@ -40,6 +40,7 @@
 #include <math.h>
 #include "mbedtls/sha1.h"
 #include "PekoSync.h"
+#include "PekoSchedule.h"
 
 // #define ENABLE_SERVO 1
 #ifdef ENABLE_SERVO
@@ -69,6 +70,13 @@ bool g_bleConnected = false;
 BLECharacteristic* g_bleChar = nullptr;
 bool g_fineCorrectArm = false;
 unsigned long g_fineCorrectUntil = 0;
+
+PekoSchedule g_sched;
+bool g_usePreciseSched = true;
+uint32_t g_releaseLeadUs = 0;
+IPAddress g_syncPeerIp;
+uint16_t g_syncPeerPort = 0;
+bool g_haveSyncPeer = false;
 
 uint8_t g_pressDurationMs = 35;
 uint16_t g_latencyMs[3] = {40, 40, 40};
@@ -132,7 +140,7 @@ uint8_t g_btnPrev = 0x07;
 unsigned long g_btnMs = 0;
 
 struct CfgBlob {
-  char magic[4]; // CFG4
+  char magic[4]; // CFG5 (CFG4 still loadable)
   uint8_t duration, preset;
   uint8_t mapBtn[3], mapP2[3];
   uint16_t latency[3];
@@ -143,6 +151,13 @@ struct CfgBlob {
   uint16_t opticalThr;
   uint8_t syncMode;
   int16_t wirelessLatencyMs;
+  // CFG5 timing
+  uint32_t leadUs[3];
+  uint16_t kickMs;
+  uint8_t holdDuty;
+  uint8_t kickHoldEn;
+  uint32_t releaseLeadUs;
+  uint8_t preciseSched;
 };
 
 struct StatsBlob {
@@ -154,12 +169,13 @@ struct StatsBlob {
 
 void applyCh(uint8_t ch, bool down) {
   if (ch >= NUM_CH) return;
-  digitalWrite(PIN_CH[ch], down ? HIGH : LOW);
+  g_sched.drive(ch, down);
   g_down[ch] = down;
 }
 
 void releaseAll() {
-  for (uint8_t i = 0; i < NUM_CH; i++) applyCh(i, false);
+  g_sched.releaseAll();
+  for (uint8_t i = 0; i < NUM_CH; i++) g_down[i] = false;
 }
 
 void doTest(uint8_t ch) {
@@ -225,11 +241,13 @@ void saveConfig() {
   if (!g_sdOk) return;
   CfgBlob c;
   memset(&c, 0, sizeof(c));
-  memcpy(c.magic, "CFG4", 4);
+  memcpy(c.magic, "CFG5", 4);
   c.duration = g_pressDurationMs;
   c.preset = g_preset;
   memcpy(c.mapBtn, g_mapBtn, 3);
   memcpy(c.mapP2, g_mapP2, 3);
+  // Keep ms latency mirror for older UIs
+  for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
   memcpy(c.latency, g_latencyMs, sizeof(g_latencyMs));
   strncpy(c.lastMacro, g_localMacro, 20);
   c.pracStartPct = g_pracStartPct;
@@ -239,6 +257,12 @@ void saveConfig() {
   c.opticalThr = g_opticalThreshold;
   c.syncMode = g_syncMode;
   c.wirelessLatencyMs = g_wirelessLatencyMs;
+  memcpy(c.leadUs, g_sched.leadUs, sizeof(c.leadUs));
+  c.kickMs = g_sched.kickMs;
+  c.holdDuty = g_sched.holdDuty;
+  c.kickHoldEn = g_sched.kickHoldEn ? 1 : 0;
+  c.releaseLeadUs = g_sched.releaseLeadUs;
+  c.preciseSched = g_usePreciseSched ? 1 : 0;
   File f = SD.open("/peko.cfg", FILE_WRITE);
   if (!f) return;
   f.seek(0);
@@ -253,13 +277,14 @@ void loadConfig() {
   CfgBlob c;
   int n = f.read((uint8_t*)&c, sizeof(c));
   f.close();
-  bool ok = n >= 20 && (memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
+  bool ok = n >= 20 && (memcmp(c.magic, "CFG5", 4) == 0 || memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
   if (ok) {
     g_pressDurationMs = c.duration;
     g_preset = c.preset;
     memcpy(g_mapBtn, c.mapBtn, 3);
     memcpy(g_mapP2, c.mapP2, 3);
     memcpy(g_latencyMs, c.latency, sizeof(g_latencyMs));
+    for (uint8_t i = 0; i < 3; i++) g_sched.setLeadMs(i, g_latencyMs[i]);
     strncpy(g_localMacro, c.lastMacro, 20);
     g_localMacro[20] = 0;
     if (memcmp(c.magic, "CFG2", 4) != 0) {
@@ -269,9 +294,18 @@ void loadConfig() {
       g_opticalEnabled = c.opticalEn != 0;
       if (c.opticalThr > 100) g_opticalThreshold = c.opticalThr;
     }
-    if (memcmp(c.magic, "CFG4", 4) == 0 && n >= (int)sizeof(c)) {
+    if ((memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG5", 4) == 0) && n >= 48) {
       if (c.syncMode <= SYNC_BOTH) g_syncMode = c.syncMode;
       g_wirelessLatencyMs = c.wirelessLatencyMs;
+    }
+    if (memcmp(c.magic, "CFG5", 4) == 0 && n >= (int)sizeof(CfgBlob)) {
+      memcpy(g_sched.leadUs, c.leadUs, sizeof(g_sched.leadUs));
+      for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
+      g_sched.kickMs = c.kickMs ? c.kickMs : 8;
+      g_sched.holdDuty = c.holdDuty ? c.holdDuty : 140;
+      g_sched.kickHoldEn = c.kickHoldEn != 0;
+      g_sched.releaseLeadUs = c.releaseLeadUs;
+      g_usePreciseSched = c.preciseSched != 0;
     }
   } else {
     applyPreset(0);
@@ -311,6 +345,8 @@ void closeMacro() {
   g_playMode = MODE_IDLE;
   g_soloPaused = false;
   g_waitingFlash = false;
+  g_sched.stop();
+  g_sched.clear();
   releaseAll();
 }
 
@@ -396,6 +432,44 @@ void fireEvent(uint8_t flags, uint8_t storedCh) {
   if (down) { g_pressCount++; g_chPresses[ch]++; }
 }
 
+/** Precompute absolute-relative schedule from the currently opened macro. */
+bool buildScheduleFromOpenMacro() {
+  g_sched.clear();
+  if (!g_macroFile) return false;
+  size_t dataStart = 12;
+  g_macroFile.seek(dataStart);
+  size_t evSize = g_pam2 ? 6 : 5;
+  float fpsEff = g_macroFps * g_slowMo;
+  if (fpsEff < 1.f) fpsEff = 1.f;
+  double usPerFrame = 1000000.0 / fpsEff;
+  for (uint32_t i = 0; i < g_macroCount; i++) {
+    uint8_t b[6];
+    if (g_macroFile.read(b, evSize) != (int)evSize) break;
+    uint32_t fr = (uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);
+    uint8_t flags = b[4];
+    uint8_t stored = g_pam2 ? b[5] : 0xFF;
+    if (fr < g_pracStartFrame) continue;
+    if (fr > g_pracEndFrame) break;
+    uint8_t ch = resolveChannel(flags, stored);
+    if (ch >= NUM_CH) continue;
+    bool down = (flags & 0x01) != 0;
+    int64_t lead = down ? (int64_t)g_sched.leadUs[ch] : (int64_t)g_sched.releaseLeadUs;
+    int64_t dueRel = (int64_t)(((double)((int64_t)fr - (int64_t)g_pracStartFrame) * usPerFrame) - (double)lead);
+    if (dueRel < 0) dueRel = 0;
+    if (!g_sched.pushRelative(dueRel, ch, down, fr)) break;
+  }
+  g_sched.sortByDue();
+  // Rewind file cursor for legacy path compatibility
+  g_macroFile.seek(dataStart);
+  g_eventIndex = 0;
+  g_haveNext = false;
+  while (readNextEvent()) {
+    if (g_nextFrame >= g_pracStartFrame) break;
+  }
+  return g_sched.count > 0;
+}
+
+
 bool opticalFlashSeen() {
   int v = analogRead(PIN_OPTICAL);
   // TEMT6000 / LDR modules: flash = bright = higher ADC (or invert if module inverted)
@@ -403,10 +477,19 @@ bool opticalFlashSeen() {
 }
 
 void beginAttemptClock() {
-  g_startMicros = micros();
   g_waitingFlash = false;
   g_attempts++;
   saveStats();
+  int64_t start = esp_timer_get_time();
+  int32_t compUs = (int32_t)g_wirelessLatencyMs * 1000;
+  if (compUs != 0) start -= (int64_t)compUs;
+  g_startMicros = (unsigned long)start;
+  if (g_usePreciseSched) {
+    if (g_sched.count == 0) buildScheduleFromOpenMacro();
+    // Re-relativize if needed: clear and rebuild for clean relative dues
+    buildScheduleFromOpenMacro();
+    g_sched.armAbsolute(start);
+  }
   g_dirty = true;
 }
 
@@ -467,15 +550,23 @@ void applyWirelessStart(const PekoSyncPacket& pkt) {
   g_playMode = MODE_STANDALONE;
   g_soloPaused = false;
   g_pressCount = 0;
-  // Both: wireless starts clock; light may still fine-correct if armed separately
-  // Wireless-only / Both: start immediately (apply latency compensation by shifting clock)
-  int32_t compUs = (int32_t)(pkt.latencyCompMs + g_wirelessLatencyMs) * 1000;
-  beginAttemptClock();
-  // Positive compensation = device is late → pretend we started earlier
-  if (compUs != 0) {
-    g_startMicros = micros() - (unsigned long)compUs;
+  // Map START onto device clock. Prefer NTP offset when available.
+  int32_t packetCompUs = (int32_t)(pkt.latencyCompMs + g_wirelessLatencyMs) * 1000;
+  buildScheduleFromOpenMacro();
+  int64_t start;
+  if (g_sched.clockSynced && pkt.timestampMs != 0) {
+    // timestampMs on START is still client ms; convert with offset from TimeSync (µs)
+    // Approximate: treat packet time as "now on client" → device start = now_device
+    // and apply lead compensation only (offset already aligns ongoing beacons).
+    start = esp_timer_get_time() - (int64_t)packetCompUs;
+  } else {
+    start = esp_timer_get_time() - (int64_t)packetCompUs;
   }
+  g_startMicros = (unsigned long)start;
   g_waitingFlash = false;
+  g_attempts++;
+  saveStats();
+  if (g_usePreciseSched) g_sched.armAbsolute(start);
   if (g_syncMode == SYNC_BOTH && g_opticalEnabled) {
     g_fineCorrectArm = true;
     g_fineCorrectUntil = millis() + 400;
@@ -488,6 +579,7 @@ void applyWirelessStart(const PekoSyncPacket& pkt) {
 void applyWirelessStop(bool hard) {
   (void)hard;
   g_soloPaused = true;
+  g_sched.setPaused(true);
   releaseAll();
   if (hard) closeMacro();
   g_dirty = true;
@@ -495,7 +587,8 @@ void applyWirelessStop(bool hard) {
 
 void applyWirelessResume() {
   g_soloPaused = false;
-  if (g_playMode == MODE_STANDALONE) g_startMicros = micros();
+  g_sched.setPaused(false);
+  if (g_playMode == MODE_STANDALONE && !g_usePreciseSched) g_startMicros = micros();
   g_dirty = true;
 }
 
@@ -510,9 +603,50 @@ void handleUdpSync() {
   if (!pekoMagicOk(pkt)) return;
   IPAddress rip = g_udp.remoteIP();
   uint16_t rport = g_udp.remotePort();
+  g_syncPeerIp = rip; g_syncPeerPort = rport; g_haveSyncPeer = true;
 
   if (pkt.type == PKS_DISCOVER || pkt.type == PKS_PING) {
     sendSyncAck(rip, rport, pkt);
+    return;
+  }
+  if (pkt.type == PKS_TIMESYNC) {
+    // t1 = pkt.timestampMs (client send us32)
+    uint32_t t1 = pkt.timestampMs;
+    uint32_t t2 = pekoUs32();
+    PekoSyncPacket ack = pkt;
+    ack.type = PKS_ACK;
+    ack.timestampMs = t1;
+    uint32_t t3 = pekoUs32();
+    ack.attempt = t2;
+    ack.levelId = t3;
+    g_udp.beginPacket(rip, rport);
+    g_udp.write((uint8_t*)&ack, sizeof(ack));
+    g_udp.endPacket();
+    return;
+  }
+  if (pkt.type == PKS_INPUTECHO) {
+    // Calib echo: flags low 3 bits = channel
+    if (g_sched.calibActive && g_sched.calibAwaitEdge) {
+      g_sched.noteEcho(esp_timer_get_time());
+    }
+    sendSyncAck(rip, rport, pkt);
+    return;
+  }
+  if (pkt.type == PKS_FRAMEBEACON) {
+    // Drift correction: client frame/time → nudge schedule if mid-attempt
+    if (g_sched.running && g_sched.clockSynced && g_macroFps > 1.f) {
+      // expected device time for this frame relative to attempt
+      float fpsEff = g_macroFps * g_slowMo;
+      if (fpsEff < 1.f) fpsEff = 1.f;
+      int64_t expectedRel = (int64_t)(((double)((int64_t)pkt.startFrame - (int64_t)g_pracStartFrame) * 1000000.0) / fpsEff);
+      int64_t expectedAbs = g_sched.attemptStartUs + expectedRel;
+      int64_t now = esp_timer_get_time();
+      int64_t err = now - expectedAbs;
+      // Only gently correct large drift (>2 ms)
+      if (err > 2000 || err < -2000) {
+        g_sched.shiftStart(g_sched.attemptStartUs + err / 2);
+      }
+    }
     return;
   }
   if (pkt.type == PKS_START) {
@@ -522,11 +656,13 @@ void handleUdpSync() {
   }
   if (pkt.type == PKS_STOP) {
     applyWirelessStop((pkt.flags & 0x01) != 0);
+    g_sched.stop();
     sendSyncAck(rip, rport, pkt);
     return;
   }
   if (pkt.type == PKS_RESUME) {
     applyWirelessResume();
+    g_sched.setPaused(false);
     sendSyncAck(rip, rport, pkt);
     return;
   }
@@ -581,34 +717,62 @@ void setupBle() {
 }
 
 void serviceStandalone() {
-  if (g_playMode != MODE_STANDALONE || g_soloPaused) return;
+  if (g_playMode != MODE_STANDALONE || g_soloPaused) {
+    if (g_soloPaused) g_sched.setPaused(true);
+    return;
+  }
+  g_sched.setPaused(false);
   if (g_waitingFlash) {
     if (opticalFlashSeen() || (millis() - g_flashWaitStart > 8000)) {
       beginAttemptClock();
     }
     return;
   }
-  // Both mode fine-correction window (armed by applyWirelessStart)
   if (g_fineCorrectArm && millis() < g_fineCorrectUntil && opticalFlashSeen()) {
-    beginAttemptClock();
+    // Light fine-correct: re-zero the schedule clock
+    int64_t now = esp_timer_get_time();
+    g_sched.shiftStart(now);
+    g_startMicros = (unsigned long)now;
     g_fineCorrectArm = false;
   } else if (g_fineCorrectArm && millis() >= g_fineCorrectUntil) {
     g_fineCorrectArm = false;
   }
+
+  // Precise path: FreeRTOS task owns firing; just watch completion + calib/optical
+  if (g_usePreciseSched) {
+    if (g_sched.calibActive) {
+      if (strncmp(g_sched.lastCalib.mode, "echo", 4) != 0) {
+        if (g_sched.calibAwaitEdge && opticalFlashSeen()) g_sched.noteOpticalEdge();
+      }
+      g_sched.tickCalib();
+      if (!g_sched.calibActive && g_sched.lastCalib.ok) {
+        for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
+        saveConfig();
+        g_dirty = true;
+      }
+      return;
+    }
+    if (!g_sched.running && g_sched.cursor >= g_sched.count && g_sched.count > 0) {
+      releaseAll();
+      g_playMode = MODE_IDLE;
+      g_dirty = true;
+    }
+    return;
+  }
+
+  // Legacy polling path (fallback)
   if (!g_haveNext) return;
   if (g_nextFrame > g_pracEndFrame) {
     releaseAll(); g_playMode = MODE_IDLE; g_dirty = true; return;
   }
   uint8_t ch = resolveChannel(g_nextFlags, g_nextCh);
-  uint16_t lat = (ch < NUM_CH) ? g_latencyMs[ch] : g_latencyMs[0];
+  uint32_t lead = (ch < NUM_CH) ? g_sched.leadUs[ch] : g_sched.leadUs[0];
   float fpsEff = g_macroFps * g_slowMo;
   if (fpsEff < 1.f) fpsEff = 1.f;
-  int32_t lead = (int32_t)((lat / 1000.0f) * fpsEff + 0.5f);
-  int32_t dueFrame = (int32_t)g_nextFrame - lead;
-  if (dueFrame < (int32_t)g_pracStartFrame) dueFrame = (int32_t)g_pracStartFrame;
-  // Time relative to practice start
-  unsigned long dueUs = (unsigned long)(((dueFrame - (int32_t)g_pracStartFrame) * 1000000.0f) / fpsEff);
-  if (micros() - g_startMicros < dueUs) return;
+  double usPerFrame = 1000000.0 / fpsEff;
+  int64_t dueRel = (int64_t)(((double)((int64_t)g_nextFrame - (int64_t)g_pracStartFrame) * usPerFrame) - (double)lead);
+  if (dueRel < 0) dueRel = 0;
+  if ((int64_t)(esp_timer_get_time() - (int64_t)g_startMicros) < dueRel) return;
   fireEvent(g_nextFlags, g_nextCh);
   if (!readNextEvent() || g_nextFrame > g_pracEndFrame) {
     releaseAll(); g_playMode = MODE_IDLE; g_dirty = true;
@@ -712,6 +876,7 @@ void handleSerial() {
         uint8_t ch; uint8_t ms[2];
         if (!readExact(&ch,1,50)||!readExact(ms,2,50)||ch>=NUM_CH){Serial.println(F("ERR"));break;}
         g_latencyMs[ch]=(uint16_t)ms[0]|((uint16_t)ms[1]<<8);
+        g_sched.setLeadMs(ch, g_latencyMs[ch]);
         saveConfig(); Serial.println(F("ACK")); g_dirty=true; break;
       }
       case 'M': {
@@ -840,8 +1005,20 @@ void drawScreen() {
         u8g2.print(F("Dur ")); u8g2.print(g_pressDurationMs); u8g2.print(F(" ms"));
         break;
       case PAGE_LAT:
-        u8g2.print(F("CH")); u8g2.print(g_editCh); u8g2.print(F(" "));
-        u8g2.print(g_latencyMs[g_editCh]); u8g2.print(F("ms"));
+        u8g2.print(F("CH")); u8g2.print(g_editCh); u8g2.print(F(" lead "));
+        u8g2.print(g_sched.leadUs[g_editCh] / 1000); u8g2.print(F("ms"));
+        u8g2.setCursor(0, 30);
+        if (g_sched.lastCalib.ok && g_sched.lastCalib.ch == g_editCh) {
+          u8g2.print(F("μ=")); u8g2.print(g_sched.lastCalib.meanUs / 1000.0f, 1);
+          u8g2.print(F(" σ=")); u8g2.print(g_sched.lastCalib.stdUs / 1000.0f, 2);
+          u8g2.print(F("ms"));
+        } else {
+          u8g2.print(F("kick ")); u8g2.print(g_sched.kickMs);
+          u8g2.print(F(" hold ")); u8g2.print(g_sched.holdDuty);
+        }
+        u8g2.setCursor(0, 45);
+        u8g2.print(g_usePreciseSched ? F("Precise ON") : F("Precise OFF"));
+        if (g_sched.clockSynced) { u8g2.print(F(" CLK")); }
         break;
       case PAGE_PRACTICE:
         u8g2.print(F("Range ")); u8g2.print(g_pracStartPct); u8g2.print('%');
@@ -891,7 +1068,10 @@ void handleButtons() {
   if (pressed & 1) {
     if (g_page == PAGE_MACROS && g_fileCount) g_fileSel = (g_fileSel + g_fileCount - 1) % g_fileCount;
     else if (g_page == PAGE_TEST || g_page == PAGE_MAP) g_editCh = (g_editCh + 2) % 3;
-    else if (g_page == PAGE_LAT) { if (g_latencyMs[g_editCh] < 250) g_latencyMs[g_editCh] += 5; }
+    else if (g_page == PAGE_LAT) {
+      if (g_latencyMs[g_editCh] < 250) g_latencyMs[g_editCh] += 5;
+      g_sched.setLeadMs(g_editCh, g_latencyMs[g_editCh]);
+    }
     else if (g_page == PAGE_DURATION) { if (g_pressDurationMs < 200) g_pressDurationMs += 5; }
     else if (g_page == PAGE_PRACTICE) {
       if (g_pracField==0 && g_pracStartPct<99) g_pracStartPct++;
@@ -908,7 +1088,10 @@ void handleButtons() {
   if (pressed & 2) {
     if (g_page == PAGE_MACROS && g_fileCount) g_fileSel = (g_fileSel + 1) % g_fileCount;
     else if (g_page == PAGE_TEST || g_page == PAGE_MAP) g_editCh = (g_editCh + 1) % 3;
-    else if (g_page == PAGE_LAT) { if (g_latencyMs[g_editCh] > 0) g_latencyMs[g_editCh] -= 5; }
+    else if (g_page == PAGE_LAT) {
+      if (g_latencyMs[g_editCh] > 0) g_latencyMs[g_editCh] -= 5;
+      g_sched.setLeadMs(g_editCh, g_latencyMs[g_editCh]);
+    }
     else if (g_page == PAGE_DURATION) { if (g_pressDurationMs > 10) g_pressDurationMs -= 5; }
     else if (g_page == PAGE_PRACTICE) {
       if (g_pracField==0 && g_pracStartPct>0) g_pracStartPct--;
@@ -1104,6 +1287,26 @@ String statusJson() {
   json += "\"waitingFlash\":" + String(g_waitingFlash ? "true" : "false") + ",";
   json += "\"syncMode\":" + String(g_syncMode) + ",";
   json += "\"wirelessLatencyMs\":" + String(g_wirelessLatencyMs) + ",";
+  json += "\"leadUs\":[" + String(g_sched.leadUs[0]) + "," + String(g_sched.leadUs[1]) + "," + String(g_sched.leadUs[2]) + "],";
+  json += "\"kickMs\":" + String(g_sched.kickMs) + ",";
+  json += "\"holdDuty\":" + String(g_sched.holdDuty) + ",";
+  json += "\"kickHold\":" + String(g_sched.kickHoldEn ? "true" : "false") + ",";
+  json += "\"releaseLeadUs\":" + String(g_sched.releaseLeadUs) + ",";
+  json += "\"preciseSched\":" + String(g_usePreciseSched ? "true" : "false") + ",";
+  json += "\"clockSynced\":" + String(g_sched.clockSynced ? "true" : "false") + ",";
+  json += "\"clockRttUs\":" + String((int)g_sched.clockRttUs) + ",";
+  json += "\"schedEvents\":" + String(g_sched.count) + ",";
+  json += "\"calib\":{";
+  json += "\"ok\":" + String(g_sched.lastCalib.ok ? "true" : "false") + ",";
+  json += "\"active\":" + String(g_sched.calibActive ? "true" : "false") + ",";
+  json += "\"ch\":" + String(g_sched.lastCalib.ch) + ",";
+  json += "\"n\":" + String(g_sched.lastCalib.samples) + ",";
+  json += "\"meanUs\":" + String(g_sched.lastCalib.meanUs) + ",";
+  json += "\"stdUs\":" + String(g_sched.lastCalib.stdUs) + ",";
+  json += "\"minUs\":" + String(g_sched.lastCalib.minUs) + ",";
+  json += "\"maxUs\":" + String(g_sched.lastCalib.maxUs) + ",";
+  json += "\"mode\":\"" + String(g_sched.lastCalib.mode) + "\"";
+  json += "},";
   json += "\"ble\":" + String(g_bleConnected ? "true" : "false") + ",";
   json += "\"mdns\":\"pekopresser.local\",";
   json += "\"wifiMode\":\"" + String(WiFi.getMode()==WIFI_AP ? "AP" : "STA") + "\",";
@@ -1230,6 +1433,21 @@ void handleApiLoad() {
   g_dirty = true;
 }
 
+void handleApiCalib() {
+  sendCors();
+  int ch = server.hasArg("ch") ? server.arg("ch").toInt() : 0;
+  int n = server.hasArg("n") ? server.arg("n").toInt() : 10;
+  String mode = server.hasArg("mode") ? server.arg("mode") : "optical";
+  if (ch < 0 || ch > 2) { server.send(400, "application/json", "{\"ok\":false}"); return; }
+  g_sched.stop();
+  g_playMode = MODE_STANDALONE;
+  g_soloPaused = false;
+  g_waitingFlash = false;
+  g_sched.startCalib((uint8_t)ch, (uint16_t)n, mode.c_str());
+  g_dirty = true;
+  server.send(200, "application/json", "{\"ok\":true,\"msg\":\"calib started\"}");
+}
+
 void handleApiSettings() {
   sendCors();
   if (server.hasArg("start")) g_pracStartPct = constrain(server.arg("start").toInt(), 0, 99);
@@ -1239,9 +1457,18 @@ void handleApiSettings() {
   if (server.hasArg("optical")) g_opticalEnabled = server.arg("optical") == "1";
   if (server.hasArg("syncMode")) g_syncMode = constrain(server.arg("syncMode").toInt(), 0, 2);
   if (server.hasArg("wlat")) g_wirelessLatencyMs = constrain(server.arg("wlat").toInt(), -200, 200);
-  if (server.hasArg("lat0")) g_latencyMs[0] = constrain(server.arg("lat0").toInt(), 0, 250);
-  if (server.hasArg("lat1")) g_latencyMs[1] = constrain(server.arg("lat1").toInt(), 0, 250);
-  if (server.hasArg("lat2")) g_latencyMs[2] = constrain(server.arg("lat2").toInt(), 0, 250);
+  if (server.hasArg("lat0")) { g_latencyMs[0] = constrain(server.arg("lat0").toInt(), 0, 250); g_sched.setLeadMs(0, g_latencyMs[0]); }
+  if (server.hasArg("lat1")) { g_latencyMs[1] = constrain(server.arg("lat1").toInt(), 0, 250); g_sched.setLeadMs(1, g_latencyMs[1]); }
+  if (server.hasArg("lat2")) { g_latencyMs[2] = constrain(server.arg("lat2").toInt(), 0, 250); g_sched.setLeadMs(2, g_latencyMs[2]); }
+  if (server.hasArg("lead0")) g_sched.leadUs[0] = (uint32_t)constrain(server.arg("lead0").toInt(), 0, 250000);
+  if (server.hasArg("lead1")) g_sched.leadUs[1] = (uint32_t)constrain(server.arg("lead1").toInt(), 0, 250000);
+  if (server.hasArg("lead2")) g_sched.leadUs[2] = (uint32_t)constrain(server.arg("lead2").toInt(), 0, 250000);
+  if (server.hasArg("kickMs")) g_sched.kickMs = constrain(server.arg("kickMs").toInt(), 0, 50);
+  if (server.hasArg("holdDuty")) g_sched.holdDuty = constrain(server.arg("holdDuty").toInt(), 0, 255);
+  if (server.hasArg("kickHold")) g_sched.kickHoldEn = server.arg("kickHold") == "1";
+  if (server.hasArg("releaseLeadUs")) g_sched.releaseLeadUs = (uint32_t)constrain(server.arg("releaseLeadUs").toInt(), 0, 50000);
+  if (server.hasArg("precise")) g_usePreciseSched = server.arg("precise") != "0";
+  for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
   saveConfig();
   g_dirty = true;
   server.send(200, "application/json", "{\"ok\":true}");
@@ -1305,6 +1532,7 @@ void setupWifi() {
   server.on("/api/delete", handleApiDelete);
   server.on("/api/wifi", handleApiWifi);
   server.on("/api/settings", handleApiSettings);
+  server.on("/api/calib", handleApiCalib);
   server.on("/api/upload", HTTP_POST, []() { sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }, handleUpload);
   server.on("/api/upload_raw", HTTP_POST, handleUploadRaw);
   // CORS preflight
@@ -1388,10 +1616,7 @@ void serviceWebSocket() {
 }
 
 void setup() {
-  for (uint8_t i = 0; i < NUM_CH; i++) {
-    pinMode(PIN_CH[i], OUTPUT);
-    digitalWrite(PIN_CH[i], LOW);
-  }
+  g_sched.begin(PIN_CH);
   pinMode(PIN_BTN_UP, INPUT_PULLUP);
   pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
   pinMode(PIN_BTN_SEL, INPUT); // GPIO34: external pull-up on PCB / module

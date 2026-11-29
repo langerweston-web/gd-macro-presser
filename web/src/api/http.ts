@@ -90,6 +90,10 @@ export class HttpClient {
     return this.get(`/api/settings?${params}`);
   }
 
+  calib(ch: number, n = 10, mode: 'optical' | 'echo' = 'optical') {
+    return this.get(`/api/calib?ch=${ch}&n=${n}&mode=${mode}`);
+  }
+
   wifi(ssid: string, pass: string) {
     const params = new URLSearchParams({ ssid, pass });
     return this.get(`/api/wifi?${params}`);

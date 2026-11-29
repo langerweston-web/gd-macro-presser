@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.0
+
+- **µs-precise device scheduling**: precomputed PAM schedule + FreeRTOS high-priority task (`esp_timer`)
+- Per-solenoid **lead times (µs)**, kick-and-hold PWM, release lead — SD CFG5, web UI, OLED, `/api/settings`
+- **Auto-calib** (`/api/calib`) via optical sensor or mod UDP InputEcho; mean/σ on web + OLED
+- **NTP-style TimeSync**, FrameBeacon drift correction, InputEcho; mod frame-accuracy report
+- Honest accuracy notes: solenoids still ± few ms (~±1 frame @ 240 FPS after calib)
+
 ## v2.3.1
 
 - Pin Geode SDK to **v6.1.0** in CI (`build.yml` `sdk: v6.1.0`) matching `mod.json`

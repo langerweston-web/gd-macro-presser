@@ -13,15 +13,15 @@ namespace peko {
 struct SyncPacket {
     char magic[4];          // 'P','K','S','1'
     uint8_t type;           // SyncType
-    uint8_t flags;          // bit0=hardStop, bit1=practiceCheckpoint
+    uint8_t flags;          // bit0=hardStop, bit1=practiceCheckpoint; InputEcho: ch|(down<<7)
     uint16_t seq;
-    uint32_t attempt;
-    uint32_t levelId;
+    uint32_t attempt;       // TimeSync ACK: t2_us32
+    uint32_t levelId;       // TimeSync ACK: t3_us32
     uint32_t startFrame;
     uint8_t startPct;       // 0–100
     uint8_t reserved;
     int16_t latencyCompMs;  // wireless latency compensation
-    uint32_t timestampMs;   // sender steady/ms clock
+    uint32_t timestampMs;   // sender time — ms for START; µs32 for TimeSync/Echo/Beacon
 };
 #pragma pack(pop)
 
@@ -34,6 +34,9 @@ enum class SyncType : uint8_t {
     Discover = 4,
     Ping = 5,
     Ack = 6,
+    TimeSync = 7,
+    InputEcho = 8,
+    FrameBeacon = 9,
 };
 
 enum class SyncMode : uint8_t {

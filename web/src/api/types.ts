@@ -1,3 +1,15 @@
+export type CalibStatus = {
+  ok: boolean;
+  active?: boolean;
+  ch: number;
+  n: number;
+  meanUs: number;
+  stdUs: number;
+  minUs: number;
+  maxUs: number;
+  mode: string;
+};
+
 export type DeviceStatus = {
   macro: string;
   playing: boolean;
@@ -14,6 +26,16 @@ export type DeviceStatus = {
   mapBtn?: number[];
   mapP2?: number[];
   latency?: number[];
+  leadUs?: number[];
+  kickMs?: number;
+  holdDuty?: number;
+  kickHold?: boolean;
+  releaseLeadUs?: number;
+  preciseSched?: boolean;
+  clockSynced?: boolean;
+  clockRttUs?: number;
+  schedEvents?: number;
+  calib?: CalibStatus;
   optical: boolean;
   waitingFlash: boolean;
   syncMode: number;

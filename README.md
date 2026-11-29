@@ -86,6 +86,25 @@ xd/GDR `button` + `player` fields are preserved. PAM2 stores an optional channel
 
 ---
 
+## Timing accuracy (v2.4 — “as frame-perfect as hardware allows”)
+
+Truly frame-perfect physical presses are **not** possible: Adafruit #412 solenoids + MOSFET drive still jitter by a few milliseconds. At **240 FPS**, one frame is **4.17 ms**, so **±1 frame** (~±4 ms) after calibration is a realistic best case; uncalibrated or cold coils are often **±2 frames**.
+
+What v2.4 does to get as close as possible:
+
+| Layer | Behavior |
+| --- | --- |
+| **Device scheduler** | Precomputes the PAM press/release schedule in RAM and fires from a **high-priority FreeRTOS task** on core 1 using `esp_timer_get_time()` (busy-wait in the last ~1.5 ms) |
+| **Per-solenoid lead (µs)** | Each channel fires early by its lead time (SD `/peko.cfg` CFG5, web UI, OLED Latency page, API `lead0/1/2`) |
+| **Auto-calib** | `/api/calib?ch=&n=&mode=optical\|echo` — fires N times, measures delay via light sensor or mod **InputEcho**, sets lead = mean, reports mean/σ on web + OLED |
+| **Clock sync** | NTP-style **TimeSync** UDP exchange; optional **FrameBeacon** drift nudge mid-attempt |
+| **Kick-and-hold** | Full PWM for `kickMs`, then lower `holdDuty`; optional `releaseLeadUs` |
+| **Mod accuracy log** | Compares send frame vs macro frame → exact / ±1 / ±2 report (software scheduling; physical still limited by the coil) |
+
+**Honest expectation after calib + kick-hold + clock sync:** most presses land within **±1 frame** at 240 TPS when the coil is warm and lead times are measured on that machine; treat **exact-frame** rates as a bonus, not a guarantee.
+
+---
+
 ## Wireless attempt sync (UDP primary)
 
 Put the ESP32 on the **same Wi-Fi** as the PC (SD `/wifi.cfg` with `ssid` / `pass`), or join the SoftAP from the PC. Device advertises **mDNS** `pekopresser.local` and listens on **UDP 42150**.
@@ -96,8 +115,11 @@ Put the ESP32 on the **same Wi-Fi** as the PC (SD `/wifi.cfg` with `ssid` / `pas
 | **STOP** | Death, level exit, pause |
 | **RESUME** | Unpause |
 | **DISCOVER / PING** | Broadcast discover + keep-alive; device **ACK**s |
+| **TIMESYNC** | NTP-style t1→t2/t3 exchange (µs32 fields) for clock offset / RTT |
+| **INPUTECHO** | Mod reports GD-registered input (calib / accuracy) |
+| **FRAMEBEACON** | Periodic frame/time during an attempt for drift correction |
 
-**Mod settings:** Wireless sync on, sync host (`pekopresser.local` / IP / `255.255.255.255`), port, latency compensation ms. Pause panel **UDP** button runs discovery. HUD corner shows `UDP: OK Nms @ host:port`.
+**Mod settings:** Wireless sync, sync host/port, latency compensation, **clock sync**, **frame beacons**, **input echo**, **frame accuracy log**. Pause panel **UDP** button runs discovery. HUD shows sync RTT when clock-synced.
 
 **Device sync mode** (web UI + OLED Practice page): **Wireless** | **Light** | **Both** (UDP/BLE starts the clock; light sensor can fine-correct within ~400 ms). Existing optical path still works in Light/Both.
 

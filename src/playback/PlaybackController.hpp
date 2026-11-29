@@ -74,6 +74,19 @@ public:
     std::string wirelessStatusLine() const;
     void pollWireless();
     bool discoverWireless();
+    bool syncClock();
+
+    /// Frame-accuracy report from the last attempt (mod-side PC playback).
+    struct AccuracyReport {
+        uint32_t total = 0;
+        uint32_t exact = 0;
+        uint32_t within1 = 0;
+        uint32_t within2 = 0;
+        double meanAbsErr = 0;
+        std::string summary() const;
+    };
+    AccuracyReport const& lastAccuracy() const { return m_accuracy; }
+    bool accuracyLogEnabled() const;
 
     ChannelMap const& channelMap() const { return m_map; }
     asp::fs::Path macrosDir() const;
@@ -148,6 +161,12 @@ private:
     UdpSyncClient m_udp;
     uint32_t m_attemptNumber = 0;
     std::chrono::steady_clock::time_point m_lastWirelessPoll{};
+    std::chrono::steady_clock::time_point m_lastTimeSync{};
+    std::chrono::steady_clock::time_point m_lastBeacon{};
+
+    AccuracyReport m_accuracy{};
+    AccuracyReport m_accuracyAcc{};
+    uint64_t m_accuracyFrame = 0;
 };
 
 } // namespace peko

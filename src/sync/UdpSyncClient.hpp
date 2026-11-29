@@ -12,6 +12,7 @@ namespace peko {
 /**
  * Windows Winsock2 UDP client for ESP32 wireless sync.
  * Supports direct IP, pekopresser.local (getaddrinfo), and broadcast discovery.
+ * Also NTP-style TimeSync, InputEcho, and FrameBeacon.
  */
 class UdpSyncClient {
 public:
@@ -33,15 +34,25 @@ public:
     bool sendResume();
     bool ping();
 
-    /// Poll for ACK/PING replies; updates latency estimate.
+    /// NTP-style exchange; updates clock offset estimate (client - mapped).
+    bool timeSync(int timeoutMs = 200);
+    bool sendInputEcho(uint32_t frame, uint8_t channel, bool down);
+    bool sendFrameBeacon(uint32_t frame);
+
+    /// Poll for ACK/PING replies; updates latency estimate + TimeSync.
     void poll(int timeoutMs = 0);
 
     bool connected() const;
     double lastLatencyMs() const { return m_latencyMs; }
+    bool clockSynced() const { return m_clockSynced; }
+    double clockOffsetUs() const { return m_clockOffsetUs; }
+    double clockRttUs() const { return m_clockRttUs; }
     std::string const& peerHost() const { return m_peerHost; }
     uint16_t peerPort() const { return m_peerPort; }
     std::string statusLine() const;
     std::string const& lastError() const { return m_error; }
+
+    static uint32_t nowUs32();
 
 private:
     bool resolveHost(std::string const& host, uint32_t& outAddr);
@@ -63,6 +74,13 @@ private:
     std::chrono::steady_clock::time_point m_lastPingSent{};
     uint32_t m_pingStamp = 0;
     std::string m_error;
+
+    bool m_clockSynced = false;
+    double m_clockOffsetUs = 0;
+    double m_clockRttUs = 0;
+    uint32_t m_timeSyncT1 = 0;
+    uint32_t m_timeSyncT4 = 0;
+    bool m_awaitTimeSync = false;
 };
 
 } // namespace peko

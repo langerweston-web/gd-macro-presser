@@ -155,6 +155,54 @@ function render() {
       </section>
 
       <section class="card">
+        <h2>Timing (frame-perfect aims)</h2>
+        <p class="hint">
+          Solenoids still jitter a few ms (~±1 frame at 240 FPS). Software aims for µs-accurate fire times;
+          calibrate lead times so the <i>physical</i> press lands on the target frame.
+        </p>
+        <label><input id="precise" type="checkbox" ${s?.preciseSched !== false ? 'checked' : ''}/> Precise FreeRTOS schedule</label>
+        <label><input id="kickHold" type="checkbox" ${s?.kickHold !== false ? 'checked' : ''}/> Kick-and-hold PWM</label>
+        <label>Kick (ms) <b id="kmv">${s?.kickMs ?? 8}</b></label>
+        <input id="kickMs" type="range" min="0" max="40" value="${s?.kickMs ?? 8}" />
+        <label>Hold duty (0–255) <b id="hdv">${s?.holdDuty ?? 140}</b></label>
+        <input id="holdDuty" type="range" min="40" max="255" value="${s?.holdDuty ?? 140}" />
+        <label>Release lead (µs) <b id="rlv">${s?.releaseLeadUs ?? 0}</b></label>
+        <input id="releaseLeadUs" type="range" min="0" max="20000" step="100" value="${s?.releaseLeadUs ?? 0}" />
+        <div class="map-grid" style="margin-top:10px">
+          ${[0, 1, 2]
+            .map((ch) => {
+              const us = s?.leadUs?.[ch] ?? (s?.latency?.[ch] ?? 40) * 1000;
+              return `<div>
+              <label>CH${ch} lead (µs) <b id="luv${ch}">${us}</b></label>
+              <input id="lead${ch}" type="range" min="0" max="120000" step="500" value="${us}" />
+            </div>`;
+            })
+            .join('')}
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="btn-calib0" class="secondary">Calib CH0</button>
+          <button id="btn-calib1" class="secondary">Calib CH1</button>
+          <button id="btn-calib2" class="secondary">Calib CH2</button>
+        </div>
+        <label>Calib mode</label>
+        <select id="calibMode">
+          <option value="optical">Optical sensor</option>
+          <option value="echo">Mod input-echo (UDP)</option>
+        </select>
+        <p class="hint" style="margin-top:8px">
+          ${
+            s?.calib?.ok
+              ? `Last calib CH${s.calib.ch}: mean ${(s.calib.meanUs / 1000).toFixed(1)} ms ± ${(s.calib.stdUs / 1000).toFixed(2)} ms (${s.calib.n} samples, ${s.calib.mode})`
+              : s?.calib?.active
+                ? 'Calibration running…'
+                : 'No calib results yet.'
+          }
+          ${s?.clockSynced ? `<br>Clock synced · RTT ~${((s.clockRttUs ?? 0) / 1000).toFixed(2)} ms` : '<br>Clock not synced yet (mod TimeSync).'}
+          ${typeof s?.schedEvents === 'number' ? `<br>Schedule events loaded: ${s.schedEvents}` : ''}
+        </p>
+      </section>
+
+      <section class="card">
         <h2>Key map (3 channels)</h2>
         <label>Preset</label>
         <select id="preset">
@@ -215,6 +263,13 @@ function wire() {
   bindRange('pracStart', 'ps', (n) => String(n));
   bindRange('pracEnd', 'pe', (n) => String(n));
   bindRange('slow', 'sm', (n) => (n / 100).toFixed(2));
+  bindRange('kickMs', 'kmv', (n) => String(n));
+  bindRange('holdDuty', 'hdv', (n) => String(n));
+  bindRange('releaseLeadUs', 'rlv', (n) => String(n));
+  for (const ch of [0, 1, 2]) {
+    bindRange(`lead${ch}`, `luv${ch}`, (n) => String(n));
+    document.getElementById(`btn-calib${ch}`)?.addEventListener('click', () => runCalib(ch));
+  }
 
   document.getElementById('btn-wifi')?.addEventListener('click', connectWifi);
   document.getElementById('btn-ble')?.addEventListener('click', connectBle);
@@ -396,12 +451,38 @@ async function saveSettings() {
       optical: (document.getElementById('opt') as HTMLInputElement).checked ? '1' : '0',
       syncMode: val('syncMode'),
       wlat: state.latency,
+      precise: (document.getElementById('precise') as HTMLInputElement)?.checked ? '1' : '0',
+      kickHold: (document.getElementById('kickHold') as HTMLInputElement)?.checked ? '1' : '0',
+      kickMs: val('kickMs'),
+      holdDuty: val('holdDuty'),
+      releaseLeadUs: val('releaseLeadUs'),
+      lead0: val('lead0'),
+      lead1: val('lead1'),
+      lead2: val('lead2'),
     });
     status = await http.status();
     toast('Settings saved');
     render();
   } catch (e) {
     toast(e instanceof Error ? e.message : 'Save failed', true);
+  }
+}
+
+async function runCalib(ch: number) {
+  if (mode !== 'wifi') return toast('Wi-Fi needed for calib', true);
+  try {
+    const modeSel = ((document.getElementById('calibMode') as HTMLSelectElement)?.value ||
+      'optical') as 'optical' | 'echo';
+    await http.calib(ch, 10, modeSel);
+    toast(`Calib CH${ch} started (${modeSel})`);
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      status = await http.status();
+      if (status.calib && !status.calib.active) break;
+    }
+    render();
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'Calib failed', true);
   }
 }
 

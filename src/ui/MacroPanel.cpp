@@ -87,6 +87,9 @@ void MacroPanel::refreshStatus() {
         ctl.wirelessStatusLine(),
         ctl.statusText()
     );
+    if (ctl.accuracyLogEnabled() && ctl.lastAccuracy().total > 0) {
+        text += "\n" + ctl.lastAccuracy().summary();
+    }
     if (!ctl.lastError().empty()) {
         text += "\nERR: " + ctl.lastError();
     }

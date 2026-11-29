@@ -263,18 +263,24 @@ BLE is slower and jitterier than UDP. Prefer Wi-Fi when you can.
 
 ## Step 7 — First calibration
 
-Calibration measures how long the physical press takes to show up in-game.
+Calibration measures how long the **physical** press takes — solenoids are not digitally exact. After a good calib, expect about **±1 frame at 240 FPS** (±~4 ms), not perfect every frame.
+
+**A — Device auto-calib (recommended, v2.4)**
+
+1. Open the device web UI → **Timing** card.  
+2. Enable **Precise FreeRTOS schedule** + **Kick-and-hold**.  
+3. Pick calib mode: **Optical** (sensor sees the flash) or **Mod input-echo** (GD reports the press over UDP).  
+4. Tap **Calib CH0/1/2**. The device fires each coil ~10 times, computes mean ± σ, and saves lead times (µs) to SD.  
+5. Results show on the web card and OLED **Latency** page.
+
+**B — Mod one-shot calib (still available)**
 
 1. Connect **Serial**.  
-2. Set **Calibration channel** (0, 1, or 2) to the key you can see best (often Jump = CH2 on platformer).  
-3. Enter a level, ready to jump.  
-4. Press **Calib** in the panel. The solenoid taps.  
-5. When *you* see / feel the in-game jump register, the mod saves that delay as that channel’s latency.  
-6. Repeat for other channels if they feel early or late.  
-7. If sync mode is **Light** or **Both** and optical sync is on, you should see a brief white square in the screen corner at attempt start.  
-8. Match **Wireless latency compensation** on the mod and the device (web slider / OLED) until restarts feel locked.
+2. Set **Calibration channel** (0–2).  
+3. Enter a level, press **Calib** in the pause panel, then jump when the coil taps.  
+4. The mod saves that channel’s latency (ms) and sends it to the device.
 
-Try a slow practice range first (Practice start/end % and slow-mo in settings).
+Also: enable mod **clock sync** / **frame beacons**; match wireless latency compensation on mod + device until restarts feel locked. Try a slow practice range first.
 
 ---
 

@@ -39,6 +39,34 @@ PlaybackController& PlaybackController::get() {
     return inst;
 }
 
+std::string PlaybackController::AccuracyReport::summary() const {
+    if (total == 0) return "Accuracy: no presses logged";
+    return fmt::format(
+        "Accuracy: {}/{} exact ({:.0f}%), ±1: {} ({:.0f}%), ±2: {}, mean |err| {:.2f} frames",
+        exact, total, 100.0 * exact / total,
+        within1, 100.0 * within1 / total,
+        within2, meanAbsErr
+    );
+}
+
+bool PlaybackController::accuracyLogEnabled() const {
+    return Mod::get()->getSettingValue<bool>("frame-accuracy-log");
+}
+
+bool PlaybackController::syncClock() {
+    configureWirelessFromSettings();
+    if (!m_udp.ensureOpen()) return false;
+    bool ok = m_udp.timeSync(250);
+    if (ok) {
+        m_lastTimeSync = std::chrono::steady_clock::now();
+        setStatus(fmt::format(
+            "Clock sync OK — RTT {:.2f} ms, offset {:.2f} ms",
+            m_udp.clockRttUs() / 1000.0, m_udp.clockOffsetUs() / 1000.0
+        ));
+    }
+    return ok;
+}
+
 asp::fs::Path PlaybackController::macrosDir() const {
     auto dir = Mod::get()->getSaveDir() / "macros";
     (void)asp::fs::createDirAll(dir);
@@ -370,7 +398,17 @@ int16_t PlaybackController::wirelessLatencyCompMs() const {
 void PlaybackController::sendWirelessStart(uint32_t startFrame, uint8_t startPct, bool practiceCheckpoint) {
     if (!wirelessSyncEnabled()) return;
     configureWirelessFromSettings();
+    // Refresh NTP offset before START when stale
+    auto now = std::chrono::steady_clock::now();
+    if (!m_udp.clockSynced() || now - m_lastTimeSync > std::chrono::seconds(10)) {
+        m_udp.timeSync(200);
+        m_lastTimeSync = now;
+    }
     ++m_attemptNumber;
+    if (accuracyLogEnabled()) {
+        m_accuracyAcc = {};
+        m_accuracy = {};
+    }
     m_udp.sendStart(
         m_attemptNumber,
         static_cast<uint32_t>(m_levelId),
@@ -416,6 +454,11 @@ void PlaybackController::pollWireless() {
     if (now - lastPing > std::chrono::seconds(2)) {
         lastPing = now;
         m_udp.ping();
+    }
+    if (Mod::get()->getSettingValue<bool>("clock-sync")
+        && (now - m_lastTimeSync > std::chrono::seconds(15))) {
+        m_udp.timeSync(150);
+        m_lastTimeSync = now;
     }
 }
 
@@ -594,6 +637,7 @@ void PlaybackController::dispatchDueEvents(uint64_t frame) {
     if (!m_enabled || !m_hasMacro) return;
     if (m_state == PlaybackState::Paused) { sendStatusUpdate(frame); return; }
 
+    m_accuracyFrame = frame;
     // Scale wall-clock vs frames with slow-mo by stretching send times relative to practice start
     double sm = slowMo();
     if (sm < 0.1) sm = 0.1;
@@ -613,13 +657,41 @@ void PlaybackController::dispatchDueEvents(uint64_t frame) {
         uint8_t ch = ev.channel;
         if (ch > 2) ch = m_map.channelFor(ev.button, ev.player2);
         if (ch > 2) continue;
+
+        if (accuracyLogEnabled() && ev.down) {
+            double err = static_cast<double>(frame) - static_cast<double>(ev.frame);
+            double absErr = err < 0 ? -err : err;
+            m_accuracyAcc.total++;
+            m_accuracyAcc.meanAbsErr += absErr;
+            if (absErr < 0.5) m_accuracyAcc.exact++;
+            if (absErr <= 1.0) m_accuracyAcc.within1++;
+            if (absErr <= 2.0) m_accuracyAcc.within2++;
+        }
+
         sendPress(ch, ev.down);
+    }
+
+    // Periodic frame beacon for device drift correction
+    if (wirelessSyncEnabled() && Mod::get()->getSettingValue<bool>("frame-beacons")) {
+        auto now = std::chrono::steady_clock::now();
+        if (now - m_lastBeacon > std::chrono::milliseconds(50)) {
+            m_lastBeacon = now;
+            m_udp.sendFrameBeacon(static_cast<uint32_t>(frame));
+        }
     }
 
     if (m_nextIndex >= m_macro.inputs.size()
         || (m_pracEndFrame != UINT64_MAX && frame > m_pracEndFrame)) {
         m_state = PlaybackState::Finished;
-        setStatus("Macro finished (practice window)");
+        if (accuracyLogEnabled() && m_accuracyAcc.total > 0) {
+            m_accuracy = m_accuracyAcc;
+            m_accuracy.meanAbsErr /= static_cast<double>(m_accuracy.total);
+            setStatus(m_accuracy.summary());
+            log::info("[PekoActuator] {}", m_accuracy.summary());
+        }
+        else {
+            setStatus("Macro finished (practice window)");
+        }
     }
     else {
         m_state = PlaybackState::Playing;
@@ -668,6 +740,13 @@ void PlaybackController::startCalibration() {
 
 void PlaybackController::onPlayerJump(bool player2, bool down) {
     std::lock_guard lock(m_mutex);
+    // Echo GD-registered input to device for hardware auto-calib / accuracy
+    if (wirelessSyncEnabled() && Mod::get()->getSettingValue<bool>("input-echo")) {
+        uint8_t ch = m_map.channelFor(Button::Jump, player2);
+        if (ch <= 2) {
+            m_udp.sendInputEcho(static_cast<uint32_t>(m_accuracyFrame), ch, down);
+        }
+    }
     if (m_calib != CalibState::WaitingForGameInput || !down) return;
     auto now = std::chrono::steady_clock::now();
     m_measuredLatencyMs = std::chrono::duration<double, std::milli>(now - m_calibSentAt).count();

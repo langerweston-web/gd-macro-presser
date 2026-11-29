@@ -5,9 +5,9 @@
 	},
 	"id": "cursor.peko-actuator",
 	"name": "Peko Actuator",
-	"version": "v2.3.1",
+	"version": "v2.4.0",
 	"developer": "Cursor Agent",
-	"description": "3-channel physical solenoid playback for Pekobot/xdBot/GDR macros over USB serial + SD, with Wi-Fi UDP / BLE attempt sync.",
+	"description": "3-channel physical solenoid playback with µs-precise device scheduling, clock sync, and frame-accuracy reporting.",
 	"tags": ["gameplay", "utility", "offline"],
 	"dependencies": {
 		"geode.node-ids": ">=v1.21.0"
@@ -191,6 +191,30 @@
 		"sync-discover-on-enter": {
 			"name": "UDP discover on level enter",
 			"description": "Broadcast DISCOVER once when entering a level if peer is unknown.",
+			"type": "bool",
+			"default": true
+		},
+		"clock-sync": {
+			"name": "NTP-style clock sync",
+			"description": "Exchange TimeSync UDP packets to estimate RTT/offset before START and periodically during play.",
+			"type": "bool",
+			"default": true
+		},
+		"frame-beacons": {
+			"name": "Frame/time beacons",
+			"description": "Send periodic FrameBeacon packets (~20 Hz) so the ESP32 can gently correct drift mid-attempt.",
+			"type": "bool",
+			"default": true
+		},
+		"input-echo": {
+			"name": "Echo GD inputs over UDP",
+			"description": "When GD registers a jump, echo frame/channel to the device (used by hardware auto-calib).",
+			"type": "bool",
+			"default": true
+		},
+		"frame-accuracy-log": {
+			"name": "Log frame accuracy",
+			"description": "During PC-side playback, compare send frame vs macro frame and report exact / ±1 / ±2 counts. Honest note: solenoids still jitter a few ms (~±1 frame at 240 FPS).",
 			"type": "bool",
 			"default": true
 		}

@@ -41,6 +41,14 @@ void UdpSyncClient::configure(std::string host, uint16_t port) {
     m_peerPort = port ? port : kSyncUdpPort;
 }
 
+uint32_t UdpSyncClient::nowUs32() {
+    return static_cast<uint32_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count()
+    );
+}
+
 #ifdef GEODE_IS_WINDOWS
 
 uint32_t UdpSyncClient::nowMs() const {
@@ -205,8 +213,29 @@ void UdpSyncClient::poll(int timeoutMs) {
 
     if (pkt.type == static_cast<uint8_t>(SyncType::Ack)
         || pkt.type == static_cast<uint8_t>(SyncType::Ping)) {
-        // Device echoes the client's timestampMs on ACK — RTT ≈ now - echo
-        if (pkt.timestampMs != 0) {
+        // TimeSync ACK: timestampMs=t1, attempt=t2, levelId=t3; t4 = now
+        if (m_awaitTimeSync && pkt.timestampMs == m_timeSyncT1) {
+            uint32_t t4 = nowUs32();
+            m_timeSyncT4 = t4;
+            auto unwrap = [](int64_t a, int64_t b) {
+                int64_t d = b - a;
+                if (d > 0x40000000LL) b -= 0x100000000LL;
+                if (d < -0x40000000LL) b += 0x100000000LL;
+                return b;
+            };
+            int64_t t1 = static_cast<int64_t>(m_timeSyncT1);
+            int64_t t2 = unwrap(t1, static_cast<int64_t>(pkt.attempt));
+            int64_t t3 = unwrap(t1, static_cast<int64_t>(pkt.levelId));
+            int64_t t4v = unwrap(t1, static_cast<int64_t>(t4));
+            int64_t rtt = (t4v - t1) - (t3 - t2);
+            int64_t offset = ((t2 - t1) + (t3 - t4v)) / 2;
+            m_clockOffsetUs = static_cast<double>(offset);
+            m_clockRttUs = static_cast<double>(rtt);
+            m_clockSynced = true;
+            m_awaitTimeSync = false;
+            m_latencyMs = m_clockRttUs / 2000.0; // one-way estimate in ms
+        }
+        else if (pkt.timestampMs != 0) {
             uint32_t now = nowMs();
             if (now >= pkt.timestampMs) {
                 m_latencyMs = static_cast<double>(now - pkt.timestampMs);
@@ -254,6 +283,42 @@ bool UdpSyncClient::ping() {
     return connected();
 }
 
+bool UdpSyncClient::timeSync(int timeoutMs) {
+    if (!ensureOpen()) return false;
+    m_timeSyncT1 = nowUs32();
+    m_awaitTimeSync = true;
+    auto pkt = makeSyncPacket(
+        SyncType::TimeSync, nextSeq(), 0, 0, 0, 0, 0, m_timeSyncT1
+    );
+    if (!sendPacket(pkt)) {
+        m_awaitTimeSync = false;
+        return false;
+    }
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (std::chrono::steady_clock::now() < deadline) {
+        poll(20);
+        if (m_clockSynced && !m_awaitTimeSync) return true;
+    }
+    m_awaitTimeSync = false;
+    m_error = "TimeSync timeout";
+    return m_clockSynced;
+}
+
+bool UdpSyncClient::sendInputEcho(uint32_t frame, uint8_t channel, bool down) {
+    uint8_t flags = static_cast<uint8_t>((channel & 0x07) | (down ? 0x80 : 0));
+    auto pkt = makeSyncPacket(
+        SyncType::InputEcho, nextSeq(), 0, 0, frame, 0, 0, nowUs32(), flags
+    );
+    return sendPacket(pkt);
+}
+
+bool UdpSyncClient::sendFrameBeacon(uint32_t frame) {
+    auto pkt = makeSyncPacket(
+        SyncType::FrameBeacon, nextSeq(), 0, 0, frame, 0, 0, nowUs32()
+    );
+    return sendPacket(pkt);
+}
+
 bool UdpSyncClient::connected() const {
     std::lock_guard lock(m_mutex);
     if (m_peerAddr == 0) return false;
@@ -274,6 +339,12 @@ std::string UdpSyncClient::statusLine() const {
     if (m_lastAck.time_since_epoch().count() != 0) {
         ok = (std::chrono::steady_clock::now() - m_lastAck) < std::chrono::seconds(5);
     }
+    if (m_clockSynced) {
+        return fmt::format(
+            "UDP: {} {} sync±{:.1f}ms @ {}:{}",
+            ok ? "OK" : "stale", lat, m_clockRttUs / 2000.0, m_peerHost, m_peerPort
+        );
+    }
     return fmt::format("UDP: {} {} @ {}:{}", ok ? "OK" : "stale", lat, m_peerHost, m_peerPort);
 }
 
@@ -287,6 +358,9 @@ bool UdpSyncClient::sendStart(uint32_t, uint32_t, uint32_t, uint8_t, int16_t, bo
 bool UdpSyncClient::sendStop(bool) { return false; }
 bool UdpSyncClient::sendResume() { return false; }
 bool UdpSyncClient::ping() { return false; }
+bool UdpSyncClient::timeSync(int) { return false; }
+bool UdpSyncClient::sendInputEcho(uint32_t, uint8_t, bool) { return false; }
+bool UdpSyncClient::sendFrameBeacon(uint32_t) { return false; }
 void UdpSyncClient::poll(int) {}
 bool UdpSyncClient::connected() const { return false; }
 std::string UdpSyncClient::statusLine() const { return "UDP: n/a"; }
