@@ -6,6 +6,8 @@ Inputs are **not** injected into the game.
 
 ![Assembly overview](cad/previews/assembly_preview.png)
 
+**New to hardware?** Start with the beginner walkthrough: [`BUILD_GUIDE.md`](BUILD_GUIDE.md) (also [`BUILD_GUIDE.pdf`](BUILD_GUIDE.pdf)) — ordering, flashing, wiring, assembly, mod install, calibration, troubleshooting.
+
 ## Install
 
 1. Install [Geode](https://geode-sdk.org/install).

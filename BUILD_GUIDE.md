@@ -1,0 +1,311 @@
+# Peko Actuator — Build Guide (beginner)
+
+This guide walks you through building the **3-key physical Geometry Dash presser** from scratch.
+
+You do **not** need to be an engineer. Go step by step. Ask a grown-up for help with soldering, power supplies, and knives.
+
+**Safety first**
+
+- Never touch bare wires while the 12 V power supply is plugged in.
+- Do not power the solenoids from a computer USB port.
+- Keep fingers clear of the plungers when testing — they poke hard and fast.
+- If something smells hot or smokes, unplug power immediately.
+
+---
+
+## What you are building
+
+Three little “robot fingers” (solenoids) sit above three keyboard keys. A small computer (ESP32) tells them when to press, using a macro file from Geometry Dash.
+
+You will:
+
+1. Order parts, 3D prints, and (optional) a circuit board  
+2. Flash software onto the ESP32  
+3. Wire everything  
+4. Assemble the plastic parts  
+5. Mount it over your keyboard  
+6. Install the Geode mod in Geometry Dash  
+7. Calibrate and play  
+
+---
+
+## Step 1 — Order parts
+
+### Electronics (buy these)
+
+| What | How many | Why |
+| --- | ---: | --- |
+| ESP32 DevKit V1 board | 1 | The brain |
+| 12 V push solenoids (~20 mm round body) | 3 | The fingers that press keys |
+| Logic-level MOSFETs (IRLZ44N **or** AO3400 modules) | 3 | Switches that let 12 V flow safely |
+| 1N4007 diodes | 3 | Protects the circuit when a solenoid turns off |
+| 220 Ω resistors | 3 | Gate resistors |
+| 10 kΩ resistors | 3 | Pull-downs so gates stay off |
+| 12 V power supply, **at least 3 amps** | 1 | Strong enough for 3 solenoids at once |
+| Buck converter 12 V → 5 V (Mini360 or LM2596) | 1 | Safe 5 V for the ESP32 |
+| 0.96" SSD1306 OLED (I2C) | 1 | Tiny screen for menus |
+| Tactile buttons (12×12 mm is fine) | 3 | Up / Down / Select |
+| microSD SPI module + microSD card (FAT32) | 1 | Stores macros |
+| TEMT6000 or LDR light sensor module | 1 | Sees the flash on screen |
+| Screw terminals, jumper wires, breadboard **or** the custom PCB | — | Connecting things |
+| Foam/rubber discs ~5 mm wide × 2 mm thick | 3 | Soft tips (quieter) |
+| M3 screws & nuts, rubber feet, double-sided tape | assorted | Holding plastic together |
+| Optional: 20 mm suction cup | 1 | Holds the light sensor on the monitor |
+
+**Why 12 V solenoids?**  
+Three keys may press at the same time. 12 V solenoids push harder through the plastic tips. A 3 A (or bigger) 12 V brick can feed all three. The buck converter makes a gentle 5 V for the ESP32 so the board stays happy.
+
+A full spreadsheet lives in `pcb/BOM.csv`.
+
+### Optional custom PCB
+
+If you want fewer messy wires:
+
+1. Open `pcb/peko_carrier_gerbers.zip`
+2. Upload that zip at [JLCPCB](https://jlcpcb.com/) (or similar)
+3. Order **2-layer**, **1.6 mm**, default copper is fine
+4. Board size is about **100 × 70 mm**
+5. Solder the through-hole parts yourself using `pcb/BOM.csv`
+
+**No PCB?** Use a breadboard or perfboard and jumper wires. Same pins — just more spaghetti.
+
+### 3D printed parts
+
+Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local library, etc.) **or** print them yourself.
+
+**Print one full kit**
+
+| File | Qty |
+| --- | ---: |
+| `enclosure_base.stl` | 1 |
+| `enclosure_lid.stl` | 1 |
+| `arm_tower.stl` | 1 |
+| `arm_rail.stl` | 1 |
+| `solenoid_clamp.stl` | 3 |
+| `quiet_plunger_tip.stl` | 3 |
+| `damping_pad.stl` | 3 (or cut foam instead) |
+| `key_saddle_1u.stl` (or wider sizes) | 3 |
+| `sensor_holder.stl` | 1 |
+| `sensor_suction_ring.stl` | 0–1 |
+
+Settings that usually work: **PLA**, **0.2 mm** layers, **15–20%** infill, **no supports** if you orient parts as in `cad/PRINT_NOTES.txt`.
+
+---
+
+## Step 2 — Flash the ESP32 firmware
+
+You will put the project software onto the ESP32.
+
+1. Install [Arduino IDE](https://www.arduino.cc/en/software) (or PlatformIO if you already use it).
+2. In Arduino IDE → **Boards Manager**, install **esp32** by Espressif.
+3. Install libraries: **U8g2** (Library Manager). SD and WiFi come with the ESP32 package.
+4. Open `arduino/PekoActuatorESP32/PekoActuatorESP32.ino`.
+5. Plug the ESP32 in with a USB data cable (not charge-only).
+6. Tools → Board → **ESP32 Dev Module**. Pick the right **COM port**.
+7. Click **Upload**. Wait until it says Done.
+8. Open **Serial Monitor** at **115200** baud. You should see `ACK3`.
+
+**Phone Wi-Fi check (optional):**  
+The device makes a Wi-Fi network named **PekoActuator**, password **pekopeko**. Join it and open [http://192.168.4.1](http://192.168.4.1) in a browser.
+
+*(Arduino Uno “lite” sketch is in `arduino/PekoActuator` if you prefer Uno — no Wi-Fi.)*
+
+---
+
+## Step 3 — Wire each part
+
+Unplug **all** power while wiring.
+
+### Pin table (ESP32 — primary)
+
+| What | Connect to ESP32 |
+| --- | --- |
+| Solenoid channel 0 MOSFET **gate** | GPIO **25** |
+| Solenoid channel 1 MOSFET **gate** | GPIO **26** |
+| Solenoid channel 2 MOSFET **gate** | GPIO **27** |
+| Button UP | GPIO **32** (other side → GND) |
+| Button DOWN | GPIO **33** (→ GND) |
+| Button SELECT | GPIO **34** (→ GND) **needs a pull-up resistor to 3.3 V** |
+| OLED SDA | GPIO **21** |
+| OLED SCL | GPIO **22** |
+| OLED VCC / GND | **3.3 V or 5 V** (check your module) / GND |
+| microSD CS | GPIO **5** |
+| microSD MOSI | GPIO **23** |
+| microSD MISO | GPIO **19** |
+| microSD SCK | GPIO **18** |
+| microSD VCC / GND | **5 V or 3.3 V** (module) / GND |
+| Light sensor analog out | GPIO **36** |
+| Light sensor VCC / GND | 3.3 V / GND |
+
+### Each solenoid channel (repeat 3 times)
+
+Think of one channel like this:
+
+```
+12V PSU (+) ──► solenoid coil ──► MOSFET drain
+                                     MOSFET source ──► GND (common)
+                                     MOSFET gate ──► 220Ω ──► ESP32 GPIO
+                                     10kΩ from gate to GND
+Diode across the coil: stripe (cathode) toward 12V (+)
+```
+
+All grounds must touch: **PSU GND, MOSFET sources, ESP32 GND**.
+
+### Power plan
+
+```
+12V wall brick ─┬─► three solenoid circuits
+                └─► buck converter IN
+                       buck OUT 5V ─► ESP32 5V pin
+                       buck GND ─► common GND
+```
+
+You may still use USB for programming. For real play, prefer the buck 5 V so USB is optional.
+
+### Format the SD card
+
+1. Format the card as **FAT32**.
+2. Create a folder named `macros`.
+3. Put `.pam` files inside `/macros/` (the mod can upload them later too).
+
+---
+
+## Step 4 — Assemble the 3D parts
+
+1. **Electronics box**  
+   - Screw the ESP32 (or carrier PCB) into `enclosure_base`.  
+   - Seat the OLED under the lid window; poke the three buttons through the lid holes.  
+   - Route solenoid wires and the light-sensor cable out the side slot.  
+   - Close with `enclosure_lid` and M3 screws. Stick rubber feet underneath.
+
+2. **Arm tower + rail**  
+   - Stand `arm_tower` on the desk behind the keyboard.  
+   - Bolt `arm_rail` to the tower height slot (M3). Raise or lower so tips barely clear the keys.  
+   - Slide **three** `solenoid_clamp`s onto the rail slot. Space them to match your three keys (about 19 mm apart for normal 1u keys). Tighten.
+
+3. **Soft tips**  
+   - Press a foam/rubber disc into each `quiet_plunger_tip` pocket.  
+   - Push each tip onto a solenoid plunger.  
+   - Drop a `damping_pad` (or foam scrap) into each clamp’s foam pocket.
+
+4. **Key saddles**  
+   - Stick a `key_saddle` on each target keycap with double-sided tape (lips help grip).  
+   - Aim so the tip hits the raised cup in the middle.
+
+5. **Light sensor**  
+   - Snap the sensor into `sensor_holder`.  
+   - Stick or suction-cup it on the **corner of the monitor** where the white flash will appear (top-left of the game window).
+
+Peek at `cad/previews/assembly_preview.png` if you want a picture of the whole setup.
+
+---
+
+## Step 5 — Mount over the keyboard
+
+1. Place the tower so the rail hangs over the three keys you chose  
+   - Platformer default: **Left**, **Right**, **Jump** (often A / D / Space or your binds)  
+   - Two-player default: P1 jump, P2 jump, spare  
+2. Lower the rail until each soft tip rests just above its saddle (a tiny air gap is OK).  
+3. Confirm the enclosure is not wobbling; add a weight or more tape under the tower base if needed.  
+4. Plug in **12 V**, then confirm the OLED wakes up.
+
+On the OLED: flip through pages with Up/Down. **Test** page → Select should click one channel.
+
+---
+
+## Step 6 — Install the Geode mod
+
+1. Install [Geode](https://geode-sdk.org/install) for Geometry Dash.  
+2. Get `cursor.peko-actuator.geode` from the project’s CI / release artifact named **peko-actuator-windows**.  
+3. In Geode → Mods → **Install from file** → restart GD.  
+4. Pause in a level → tap the **Peko Actuator** button.  
+5. Mod settings (Geode → this mod):  
+   - **COM port** (Device Manager shows it; often `COM3`)  
+   - **Map preset** (platformer or twoplayer)  
+   - **Auto-start device** = on (uploads + arms when you enter a level)  
+   - Optional: **Also control over Wi-Fi** + host `192.168.4.1`
+
+### Put macros on the PC
+
+1. In the panel, click **Folder**.  
+2. Drop `.xd` / `.gdr` / `.gdr.json` / `.pam` files in.  
+3. For auto-start naming, prefer files like `12345_stereomadness.xd` (level id + name).  
+4. **Load** → **Serial** → **Play** (or rely on auto-start).
+
+---
+
+## Step 7 — First calibration
+
+Calibration measures how long the physical press takes to show up in-game.
+
+1. Connect **Serial**.  
+2. Set **Calibration channel** (0, 1, or 2) to the key you can see best (often Jump = CH2 on platformer).  
+3. Enter a level, ready to jump.  
+4. Press **Calib** in the panel. The solenoid taps.  
+5. When *you* see / feel the in-game jump register, the mod saves that delay as that channel’s latency.  
+6. Repeat for other channels if they feel early or late.  
+7. If optical sync is on, you should see a brief white square in the screen corner at attempt start; the device waits for the light sensor before timing.
+
+Try a slow practice range first (Practice start/end % and slow-mo in settings).
+
+---
+
+## Step 8 — Everyday use
+
+**With auto-start on (default)**
+
+1. Power the presser.  
+2. Open the level in GD.  
+3. The mod uploads `<id>_<name>.pam`, arms the device, and streams live presses.  
+4. Restarting an attempt re-arms. Dying or quitting stops the device.
+
+**From the phone (ESP32)**
+
+1. Join **PekoActuator** Wi-Fi.  
+2. Open `http://192.168.4.1`.  
+3. Upload a `.pam`, pick it, hit Start / Stop.
+
+**OLED alone (no PC)**
+
+1. Macros page → select a file → load.  
+2. Status page → Select starts solo playback.
+
+---
+
+## Troubleshooting
+
+| Problem | Try this |
+| --- | --- |
+| ESP32 won’t upload | Hold BOOT, click Upload, release when it starts writing; use a data USB cable |
+| No `ACK3` in Serial Monitor | Wrong COM port / baud not 115200 / cable |
+| OLED blank | Check SDA=21 SCL=22, power, and I2C address 0x3C |
+| Solenoid never moves | 12 V plugged in? Common GND? Gate wire on 25/26/27? Diode direction? |
+| Solenoid stuck on | Missing 10 kΩ pulldown; MOSFET may be wrong type (need **logic-level**) |
+| ESP32 browns out when coils fire | Coils stealing USB power — use the 12→5 V buck; thicken GND wires |
+| SoftAP missing | Firmware flashed? Wait 10 s after boot; phone may need to ignore “no internet” |
+| Mod can’t open COM | Close Serial Monitor / other apps using the port; run GD as usual user |
+| Presses too early/late | Re-run **Calib** per channel; raise/lower latency sliders |
+| Optical wait forever | Sensor facing the flash corner; raise/lower optical threshold; or turn optical sync off |
+| SD empty on device | Card FAT32? Folder `/macros`? File ends with `.pam`? |
+| Too loud | Use quiet tips + foam pads; lower press duration on OLED Duration page |
+| Wrong keys | Change map preset (platformer vs 2-player); slide clamps to the right caps |
+
+---
+
+## Quick checklist
+
+- [ ] Parts ordered (3 solenoids, ESP32, MOSFETs, 12 V ≥3 A, buck, OLED, SD, sensor)  
+- [ ] STLs printed / ordered  
+- [ ] Optional PCB ordered from gerbers zip  
+- [ ] Firmware uploaded; Serial shows `ACK3`  
+- [ ] Wiring matches pin table; common GND  
+- [ ] Enclosure + 3 clamps on rail + saddles + sensor mounted  
+- [ ] Geode mod installed; COM port set  
+- [ ] Macro loaded; calibration done  
+- [ ] First clear attempt with auto-start or manual Play  
+
+You’re done — have fun, and keep fingers away from the plungers when they fire!
+
+---
+
+*More technical detail: `README.md`. PCB order notes: `pcb/README.md`. Print orientation: `cad/PRINT_NOTES.txt`.*
