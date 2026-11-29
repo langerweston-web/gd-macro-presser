@@ -32,5 +32,6 @@ export default defineConfig({
   ],
   server: { port: 4177, host: true },
   preview: { port: 4177, host: true },
-  build: { outDir: 'dist', sourcemap: true },
+  // No source maps in dist — sync-device copies into ESP32 data/www.
+  build: { outDir: 'dist', sourcemap: false },
 });

@@ -3,6 +3,12 @@ build/
 out/
 cmake-build-*/
 .cache/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
 
 # Geode / IDE
 .vscode/
@@ -10,6 +16,8 @@ cmake-build-*/
 *.user
 *.suo
 compile_commands.json
+bin/
+.geode/
 
 # OS
 .DS_Store
@@ -20,7 +28,14 @@ macros/
 *.geode
 !logo.png
 
-# Web
+# Web (never vendor or Vite output at repo root of web/)
 web/node_modules/
 web/dist/
+web/dist-ssr/
 *.log
+
+# Source maps (local/debug only — not needed on ESP32 /www)
+*.map
+
+# Generated PDF (source of truth is BUILD_GUIDE.md)
+BUILD_GUIDE.pdf
