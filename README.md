@@ -1,172 +1,177 @@
 # Peko Actuator
 
-Geode mod for **Geometry Dash 2.2091** (Geode **v6.1.0**, Windows) that loads **Pekobot** / xdBot / GDR macros and drives a **physical Arduino actuator** (solenoid or SG90/MG90S) over USB serial. Macros can also live on a **microSD card** for standalone playback with an OLED menu.
+Geode mod for **Geometry Dash 2.2091** (Geode **v6.1.0**, Windows) that loads **Pekobot** / xdBot / GDR macros and drives a **3-channel physical solenoid presser** over **USB serial** and/or **ESP32 Wi-Fi**. Macros also live on **microSD** for standalone playback (OLED menu + phone web UI).
 
 Inputs are **not** injected into the game.
 
-## Install the `.geode`
+![Assembly overview](cad/previews/assembly_preview.png)
+
+## Install
 
 1. Install [Geode](https://geode-sdk.org/install).
-2. Get `cursor.peko-actuator.geode` from GitHub Actions artifact **`peko-actuator-windows`** (or a Release).
-3. Geode → Mods → **Install from file** → restart GD.
-4. Flash `arduino/PekoActuator/PekoActuator.ino` (see libraries below).
+2. Get `cursor.peko-actuator.geode` from CI artifact **`peko-actuator-windows`**.
+3. Flash **ESP32** firmware (`arduino/PekoActuatorESP32`) — primary. Uno lite: `arduino/PekoActuator`.
+4. Pause in a level → **Peko Actuator** panel.
 
-## Quick usage (PC-driven)
+## What the mod tells the device
 
-1. Pause in a level → **Peko Actuator** button.
-2. **Folder** → drop macros into the mod `macros/` save dir.
-3. **Load** → set COM port in mod settings → **Serial** → **Calib** → **Play**.
-4. Optional: **PAM** converts the loaded macro to compact `.pam`; **Upload** writes it to the Arduino SD `/macros/`.
+Over **USB serial** and optionally **Wi-Fi** (mod setting **Also control over Wi-Fi** → ESP32 SoftAP `192.168.4.1` or your STA IP):
 
-## Standalone (SD + OLED)
-
-1. Convert: `python3 tools/convert_to_pam.py my.xd my.pam` (or use in-game **PAM** + **Upload**).
-2. Put `.pam` files in SD card `/macros/` (FAT32). Config is stored as `/peko.cfg`.
-3. On the device: **Macros** page → select → load. On **Status**, **Select** starts solo playback from frame 0 using `micros()` at the macro TPS, minus latency.
-4. When the Geode mod is connected, frame sync (`U` packets) drives SD playback instead of the local clock.
-
----
-
-## Parts list
-
-| Part | Notes |
+| Path | Behavior |
 | --- | --- |
-| Arduino **Uno** (or Mega / Nano Every / ESP32 if RAM/flash is tight) | Classic Uno = 2KB SRAM — use **U8g2 page mode** only |
-| 0.96" or 1.3" **SSD1306** I2C OLED (0x3C) | SDA/SCL |
-| 3× tactile buttons **12×12** or **6×6** | INPUT_PULLUP |
-| **IRF520** MOSFET module (~33×24 mm) | Logic-level gate for solenoid |
-| 5V solenoid (~20 mm body, e.g. Adafruit 2776) **or** SG90/MG90S servo | One actuator |
-| Catalex-style **microSD SPI** module (5V + level shifter) | CS=10 |
-| microSD card (FAT32) | `/macros/*.pam` |
-| Flyback diode, external 5–12V for solenoid, common GND | Do not power big coils from Uno 5V |
-| M3 screws/nuts, rubber feet, double-sided tape | Assembly |
-| Optional printed parts in `cad/stl/` | Or use no-print alternative below |
+| **Live presses** | Timed `P`/`R` (+ channel) during play; Wi-Fi `GET /api/press?ch=&down=` |
+| **Upload** | Current level macro → SD as `<id>_<name>.pam` (serial `F` or `POST /api/upload_raw`) |
+| **Auto-start** | Setting **Auto-start device** (default on): enter level → upload + arm/start (`W` / `/api/start`); attempt restart → re-arm; death/exit → stop (`K` / `/api/stop`) |
 
-### Arduino libraries
-
-- **U8g2** (page buffer — required on Uno)
-- **SD** (bundled)
-- **Servo**
-
-If the sketch will not fit a classic Uno: use **Arduino Mega 2560**, **Nano Every**, or **ESP32**; keep the same pin roles where possible (move SPI CS if needed on ESP32).
+Disable **Auto-start device** to drive everything manually from the pause panel.
 
 ---
 
-## Wiring (Uno)
+## Controllers
+
+### ESP32 (primary)
+
+- SoftAP `PekoActuator` / `pekopeko` → [http://192.168.4.1](http://192.168.4.1) — upload macros, pick/start/stop, practice, settings.
+- Optional STA: put `ssid` + `pass` lines in SD `/wifi.cfg`.
+- Pins: MOSFET gates **GPIO 25/26/27**, buttons 32/33/34, OLED SDA/SCL 21/22, SD CS 5, optical ADC **GPIO 36**.
+- Use **logic-level** MOSFETs (**IRLZ44N** or **AO3400** modules) — ESP32 is 3.3 V.
+
+### Arduino Uno (lite)
+
+- Same 3-channel protocol, OLED, SD, optical sync, practice, stats — **no Wi-Fi**.
+- Pins: CH0/1/2 = **D5/D6/D7**, buttons D2–D4, SD D10–13, OLED A4/A5, optical **A0**.
+
+Libraries: **U8g2**, **SD** (+ WiFi/WebServer on ESP32).
+
+---
+
+## Power (3 solenoids)
+
+**Use 12 V push solenoids** (~20 mm body) on a dedicated **≥3 A 12 V** supply so all three can fire together with enough force through key saddles. A **Mini360 / LM2596 buck (12 V → 5 V)** feeds the ESP32 5 V pin (or Uno). **Common GND** across PSU, MOSFET sources, and MCU. Never power coils from USB or the MCU rail.
+
+5 V solenoids are weaker for real keycaps; only use them for prototypes with a stout 5 V ≥3 A supply (still not from the MCU).
+
+Servo is **optional** (`ENABLE_SERVO`); default build is solenoids-only.
+
+---
+
+## Channel mapping
+
+Configurable in `/peko.cfg`, OLED **Map** page, web UI, and mod **Map preset**:
+
+| Preset | CH0 | CH1 | CH2 |
+| --- | --- | --- | --- |
+| **platformer** (default) | P1 Left | P1 Right | P1 Jump |
+| **twoplayer** | P1 Jump | P2 Jump | P1 Left (spare) |
+
+xd/GDR `button` + `player` fields are preserved. PAM2 stores an optional channel byte; `0xFF` = resolve from the map at play time. PAM1 files still load.
+
+---
+
+## Optical sync
+
+Stick a **TEMT6000** or LDR module to the screen with the printed **sensor_holder**. With **Flash corner on attempt start** enabled, the mod paints a white corner patch; the device waits for the ADC flash before starting the attempt clock (`Z` / optical arm).
+
+---
+
+## Practice & stats
+
+- **Practice**: start/end % + slow-mo × — OLED, web UI, mod settings (`Q` packet).
+- **Stats**: attempts, presses/channel, best % — SD `/stats.bin`; mod reports progress with `G`.
+
+---
+
+## Parts list (exact BOM)
+
+| Part | Qty | Notes |
+| --- | --- | --- |
+| ESP32 DevKit V1 | 1 | Primary MCU |
+| Arduino Uno (optional lite) | 0–1 | USB-only build |
+| IRLZ44N (or AO3400 module) | 3 | Logic-level MOSFET |
+| 1N4007 flyback diode | 3 | Across each coil |
+| 220 Ω gate resistor | 3 | Series |
+| 10 kΩ pulldown | 3 | Gate → GND |
+| 12 V push solenoid ~Ø20 mm | 3 | Prefer 12 V over 5 V |
+| 12 V PSU ≥3 A | 1 | All coils simultaneous |
+| Buck 12→5 V (Mini360/LM2596) | 1 | MCU 5 V |
+| SSD1306 OLED 0.96" I2C | 1 | |
+| Tactile buttons 12×12 | 3 | |
+| microSD SPI module + FAT32 card | 1 | `/macros`, `/peko.cfg`, `/stats.bin` |
+| TEMT6000 or LDR module | 1 | Optical sync |
+| KF301-2P screw terminals | 4 | VIN + 3 coils (PCB) |
+| 100 µF 25 V + 10 µF 16 V | 1+1 | Bulk caps |
+| Carrier PCB `pcb/` | 1 | Or jumper-wire protoboard |
+| M3 screws/nuts, rubber feet, tape | assorted | |
+| Foam/rubber discs ~5×2 mm | 3 | Quiet tip pads |
+| 20 mm suction cup | 0–1 | Sensor mount |
+| Printed parts (see below) | — | `cad/stl/` |
+
+PCB BOM detail: [`pcb/BOM.csv`](pcb/BOM.csv). JLCPCB gerbers: [`pcb/peko_carrier_gerbers.zip`](pcb/peko_carrier_gerbers.zip).
+
+**Jumper-wire alternative:** skip the PCB; wire ESP32 (or Uno) to three MOSFET modules, SD, OLED, buttons, and optical module per the pin tables above.
+
+---
+
+## Wiring
+
+### ESP32
+
+| Function | GPIO |
+| --- | --- |
+| CH0 / CH1 / CH2 gates | 25 / 26 / 27 |
+| Buttons UP / DOWN / SEL | 32 / 33 / 34 (34 needs external pull-up) |
+| OLED SDA / SCL | 21 / 22 |
+| SD CS / MOSI / MISO / SCK | 5 / 23 / 19 / 18 |
+| Optical ADC | 36 |
+
+### Uno lite
 
 | Function | Pin |
 | --- | --- |
-| Button UP | D2 |
-| Button DOWN | D3 |
-| Button SELECT / START | D4 |
-| Solenoid MOSFET gate | D8 |
-| Servo signal | D9 |
-| microSD CS | D10 |
-| SPI MOSI / MISO / SCK | D11 / D12 / D13 |
-| OLED SDA / SCL | A4 / A5 |
-
-**Solenoid:** external supply → coil → MOSFET drain; source → GND; diode across coil; gate ← D8 (+ pulldown). Common GND with Uno.
-
-**Servo:** signal D9, 5V, GND (separate pack if noisy).
-
-**OLED:** VCC 5V/3.3V per module, GND, SDA, SCL.
-
-**SD module:** 5V, GND, CS=10, MOSI=11, MISO=12, SCK=13.
-
-**Buttons:** to GND, INPUT_PULLUP (active LOW).
-
-Pins **do not conflict** with SPI.
+| Buttons UP / DOWN / SEL | D2 / D3 / D4 |
+| CH0 / CH1 / CH2 gates | D5 / D6 / D7 |
+| SD CS + SPI | D10–D13 |
+| OLED | A4 / A5 |
+| Optical ADC | A0 |
 
 ---
 
-## PAM1 on-card format
-
-Compact binary for streaming on 2KB RAM:
+## PAM2 format
 
 ```
-"PAM1" | float32 fps | uint32 count | { uint32 frame, uint8 flags }×N
-flags: bit0=down, bit1=player2, bits2-3=button (0=jump,1=left,2=right)
+"PAM2" | float32 fps | uint32 count | { uint32 frame, uint8 flags, uint8 channel }×N
+flags: bit0=down, bit1=player2, bits2-3=button (0=J,1=L,2=R)
+channel: 0..2 or 0xFF (map later)
 ```
 
-5 bytes/event. PC: `tools/convert_to_pam.py`. Mod: **PAM** / **Upload** (`F` serial file write).
+PAM1 (5-byte events) still readable. Convert: `python3 tools/convert_to_pam.py in.xd out.pam`.
+
+Level auto-upload names: `<levelId>_<sanitizedName>.pam` on the SD `/macros/` folder.
 
 ---
 
-## 3D-printed parts (`cad/`)
+## 3D-printed parts
 
-![Assembly overview](cad/previews/assembly_preview.png)
+STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh`.
 
-STLs live in `cad/stl/`, OpenSCAD sources and `PRINT_NOTES.txt` in `cad/`, per-part renders in `cad/previews/`.
-
-**No printer?** Order from [JLC3DP](https://jlc3dp.com/) / [Craftcloud](https://craftcloud.com/) — parts are split small/cheap. PLA or PETG, **0.2 mm** layers, **15–20%** infill, **no supports** for listed parts if oriented as below. See `cad/PRINT_NOTES.txt` for quantities and bed orientation.
-
-| STL | Bounding box (mm) | Orient / notes |
-| --- | --- | --- |
-| `enclosure_base.stl` | 91.0 × 95.8 × 30.4 | Floor down; USB/barrel/SD cutouts |
-| `enclosure_lid.stl` | 91.0 × 95.8 × 3.2 | Outer face up; OLED window + 3 button holes |
-| `arm_tower.stl` | 70.0 × 50.0 × 76.0 | Base down; M3 height slot + weight pocket |
-| `arm_bridge.stl` | 121.0 × 18.0 × 10.0 | Flat; tip mounts clamp/servo |
-| `solenoid_clamp.stl` | 25.2 × 28.1 × 24.0 | Split clamp for Ø20 body |
-| `servo_mount.stl` | 31.0 × 22.5 × 20.0 | Alternate tip for SG90/MG90S |
-| `key_saddle_1u.stl` | 18.7 × 18.7 × 6.9 | Friction + tape recess; plunger socket |
-| `key_saddle_1_25u.stl` | 23.2 × 18.7 × 6.9 | Wider caps |
-| `key_saddle_spacebar_6_25u.stl` | 114.7 × 18.0 × 6.9 | Spacebar; lightening holes |
-| `plunger_tip.stl` | 8.0 × 8.0 × 10.0 | Press-fit on solenoid shaft → seats in saddle socket |
-
-Parametric sources: `cad/peko_enclosure.scad`, `cad/peko_arm.scad`, `cad/peko_key_adapter.scad`. Re-export: `cad/export_stls.sh`. Previews: `cad/previews/*.png`.
-
-**Key adapter:** saddle sits on the keycap (tape and/or lips). Solenoid tip (or `plunger_tip.stl`) hits the centered socket so strikes stay square. Edit `key_units`, `plunger_shaft_d`, etc. at the top of `peko_key_adapter.scad`.
-
-### Print settings (summary)
-
-- Layer 0.2 mm, nozzle 0.4 mm, wall ≥2, infill 15–20% (tower base 30%+)
-- No supports if oriented as in the table
-- M3 holes: self-tap or heat-set inserts in bosses
-
-### No-print alternative
-
-1. Small project box for Uno + MOSFET + SD + OLED (drill USB + card slot).
-2. Foam/EVA pad or eraser slice taped on the keycap as a strike target.
-3. Solenoid in a third-hand / gooseneck / wooden block with a slot for height; rubber foot under the base.
-4. Skip servo mount / printed clamp — zip-tie the solenoid body to the arm.
-
----
-
-## Hardware timing limits
-
-Physical actuators are **not** frame-perfect.
-
-| Actuator | Practical min press spacing |
+| STL | Role |
 | --- | --- |
-| SG90 | ~80–120 ms (default warning threshold **80**) |
-| Solenoid | ~25–50 ms |
+| `enclosure_base/lid` | ESP32 + carrier PCB box |
+| `arm_tower` + `arm_rail` | Slotted rail for 3 sliding clamps |
+| `solenoid_clamp` ×3 | Clamps + foam damping pocket |
+| `damping_pad` ×3 | TPU/foam insert |
+| `quiet_plunger_tip` ×3 | Pocket for rubber/foam pad |
+| `key_saddle_*` ×3 | Strike targets |
+| `sensor_holder` (+ suction ring) | Screen optical sensor |
+| `servo_mount` | Optional |
 
-At 240 TPS one frame ≈ 4.2 ms. Dense macros are flagged when loaded. One actuator = **jump only** (P2 / left / right skipped by default).
+See `cad/PRINT_NOTES.txt` for orientation and quantities.
 
 ---
 
-## Pekobot / format research
+## Serial protocol (host → device)
 
-**Sources:** [PekoBot](https://github.com/incRxYT/PekoBot) (xdBot fork), [nat-converter](https://github.com/peonii/nat-converter), [orbitalcb](https://github.com/thisisignitedoreo/orbitalcb), [GDReplayFormat](https://github.com/maxnut/GDReplayFormat).
-
-### Verified
-
-| Format | Ext | Notes |
-| --- | --- | --- |
-| xdBot legacy | `.xd` | Text; FPS header or default 240; `frame\|hold\|button\|player` (`1`=P1) |
-| GDR1 JSON | `.gdr.json` | `framerate`, `inputs[]` with `frame/btn/2p/down` |
-| GDR1 binary | `.gdr` | MessagePack of same schema |
-| GDR2 | `.gdr2` | Magic `GDR`, delta/varint (parser isolated; prefer JSON if unsure) |
-| PAM1 | `.pam` | This project’s SD format (documented above) |
-
-### Guessed / unverified
-
-- Every Pekobot build’s exact `.gdr` vs JSON default
-- GDR2 varint edge-cases vs all writers (parser isolated under `src/macro/`)
-- Platformer buttons inside legacy `.xd`
-- `m_gameState.m_currentProgress` naming on every 2.2091 build
-
-Base GDR/xd have **no** required physics fixes; extensions are ignored.
+`H` handshake → `ACK3` · `P/R/T` + ch · `C` preset · `L` ch latency · `Q` practice · `G` progress% · `Y` optical · `Z` arm flash · `W` start · `K` stop · `F` PAM upload · `U` status sync
 
 ---
 
@@ -175,20 +180,17 @@ Base GDR/xd have **no** required physics fixes; extensions are ignored.
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release   # needs GEODE_SDK
 cmake --build build --config Release
-python3 tools/verify_xd_format.py
-python3 tools/convert_to_pam.py tools/parser_test/sample.xd /tmp/sample.pam
+python3 tools/convert_to_pam.py tools/parser_test/sample.gdr.json /tmp/sample.pam
 ```
 
-CI: `.github/workflows/build.yml` → Win64 `.geode` artifact **`peko-actuator-windows`**.
+CI: `.github/workflows/build.yml` → **`peko-actuator-windows`**.
 
 ## Layout
 
 ```
-src/macro/     parsers + PAM codec (isolated)
-src/serial/    Win32 CreateFile/WriteFile
-src/playback/  frame timing, status sync, SD upload
-src/ui/        pause panel
-arduino/       U8g2 + SD streaming sketch
-cad/           OpenSCAD + exported stl/
-tools/         convert_to_pam.py, format smoke tests
+src/          Geode mod (parsers, serial+Wi-Fi transport, playback, UI)
+arduino/      PekoActuatorESP32 (primary) + PekoActuator (Uno lite)
+cad/          OpenSCAD + stl/ + previews/
+pcb/          KiCad carrier + gerbers zip + BOM.csv
+tools/        convert_to_pam.py, format checks
 ```

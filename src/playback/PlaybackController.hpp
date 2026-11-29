@@ -1,9 +1,11 @@
 #pragma once
 
+#include "../macro/ChannelMap.hpp"
 #include "../macro/Macro.hpp"
 #include "../serial/ActuatorProtocol.hpp"
-#include "../serial/SerialPort.hpp"
+#include "../serial/DeviceTransport.hpp"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <mutex>
@@ -12,19 +14,11 @@
 namespace peko {
 
 enum class PlaybackState {
-    Idle,
-    Ready,
-    Playing,
-    Finished,
-    Paused,
-    Error,
+    Idle, Ready, Playing, Finished, Paused, Error,
 };
 
 enum class CalibState {
-    Idle,
-    WaitingForCommand,
-    WaitingForGameInput,
-    Done,
+    Idle, WaitingForGameInput,
 };
 
 class PlaybackController {
@@ -43,12 +37,15 @@ public:
     bool enabled() const { return m_enabled; }
     PlaybackState state() const { return m_state; }
     void setPaused(bool paused);
-    bool paused() const { return m_state == PlaybackState::Paused; }
 
+    void onLevelEnter(int levelId, std::string const& levelName);
     void onLevelReset();
     void onCheckpointLoad(uint64_t checkpointFrame);
     void onFrame(uint64_t frame);
     void onPlayerJump(bool player2, bool down);
+    void onProgressPercent(uint8_t percent);
+    void onPlayerDeath();
+    void onLevelExit();
 
     bool connectSerial();
     void disconnectSerial();
@@ -56,13 +53,21 @@ public:
     bool sendTestPress();
     bool sendHandshakeAndConfig();
     void pollDeviceCommands();
+    bool uploadPamToDevice(std::filesystem::path const& pamPath);
+    bool uploadCurrentMacroForLevel(int levelId, std::string const& levelName);
+    bool armAndStartDevice();
+    bool stopDevice();
 
     void startCalibration();
     CalibState calibState() const { return m_calib; }
     double lastMeasuredLatencyMs() const { return m_measuredLatencyMs; }
 
-    bool uploadPamToDevice(std::filesystem::path const& pamPath);
+    bool opticalFlashActive() const;
+    void armOpticalSync();
+
+    ChannelMap const& channelMap() const { return m_map; }
     std::filesystem::path macrosDir() const;
+    static std::string sanitizeLevelStem(int levelId, std::string const& levelName);
 
 private:
     PlaybackController() = default;
@@ -71,37 +76,58 @@ private:
     void setError(std::string s);
     void resetPlaybackCursor(uint64_t frame);
     void dispatchDueEvents(uint64_t frame);
-    bool sendPress(bool down);
+    bool sendPress(uint8_t channel, bool down);
     void sendMacroName();
     void sendStatusUpdate(uint64_t frame);
+    void sendMappingToDevice();
+    void sendPracticeToDevice();
+    void sendOpticalToDevice();
+    void configureTransportFromSettings();
     void handleDeviceLine(std::string const& line);
-    ActuatorProtocol::State protocolState() const;
-    double latencyFrames() const;
+    void reloadMapFromSettings();
+    void reloadPracticeFromSettings();
+    bool tryAutoLoadMacroForLevel(int levelId, std::string const& levelName);
+    double latencyMsForChannel(uint8_t ch) const;
+    double latencyFramesFor(InputEvent const& ev) const;
     double minSpacingMs() const;
-    bool jumpOnly() const;
+    double slowMo() const;
+    bool eventInPracticeWindow(InputEvent const& ev) const;
+    bool autoStartEnabled() const;
+    ActuatorProtocol::State protocolState() const;
 
     mutable std::mutex m_mutex;
     Macro m_macro;
+    ChannelMap m_map = ChannelMap::platformer();
     bool m_hasMacro = false;
     bool m_enabled = false;
     PlaybackState m_state = PlaybackState::Idle;
     size_t m_nextIndex = 0;
-    uint64_t m_baseFrame = 0;
     uint64_t m_lastFrame = 0;
+    uint64_t m_macroMaxFrame = 0;
+    uint64_t m_pracStartFrame = 0;
+    uint64_t m_pracEndFrame = UINT64_MAX;
     size_t m_tightCount = 0;
     size_t m_skippedCount = 0;
     uint32_t m_pressCount = 0;
-    bool m_actuatorDown = false;
+    std::array<bool, 3> m_actuatorDown{{false, false, false}};
 
-    SerialPort m_serial;
+    DeviceTransport m_dev;
     std::string m_status = "No macro loaded";
     std::string m_error;
     std::string m_rxAccum;
     std::chrono::steady_clock::time_point m_lastStatusSent{};
+    std::chrono::steady_clock::time_point m_lastProgressSent{};
+    std::chrono::steady_clock::time_point m_opticalFlashUntil{};
 
     CalibState m_calib = CalibState::Idle;
+    uint8_t m_calibChannel = 2;
     std::chrono::steady_clock::time_point m_calibSentAt{};
     double m_measuredLatencyMs = 0.0;
+    uint8_t m_lastReportedPercent = 0;
+
+    int m_levelId = 0;
+    std::string m_levelName;
+    std::string m_lastUploadedStem;
 };
 
 } // namespace peko

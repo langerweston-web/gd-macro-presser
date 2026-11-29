@@ -75,7 +75,7 @@ void MacroPanel::refreshStatus() {
     auto& ctl = PlaybackController::get();
     std::string play = ctl.enabled() ? "PLAY ON" : "PLAY OFF";
     std::string ser = ctl.serialConnected() ? "SERIAL OK" : "SERIAL OFF";
-    auto text = fmt::format("{} | {}\n{}", play, ser, ctl.statusText());
+    auto text = fmt::format("{} | {} | {}\n{}", play, ser, ctl.channelMap().describe(), ctl.statusText());
     if (!ctl.lastError().empty()) {
         text += "\nERR: " + ctl.lastError();
     }
@@ -182,7 +182,7 @@ void MacroPanel::onCalibrate(CCObject*) {
     PlaybackController::get().startCalibration();
     FLAlertLayer::create(
         "Calibration",
-        "Test press sent. When the physical key registers in-game, the delay is saved as the latency offset.",
+        "Test press on the selected calib channel. When that key registers in-game, the delay is saved as that channel's latency.",
         "OK"
     )->show();
     this->refreshStatus();

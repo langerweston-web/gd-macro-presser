@@ -128,18 +128,19 @@ std::vector<size_t> MacroLoader::findTightSpacings(Macro const& macro, double mi
     if (macro.fps <= 0.0) return bad;
     double minFrames = (minSpacingMs / 1000.0) * macro.fps;
 
-    // Only consider jump events that the actuator would fire (p1 jump).
-    std::vector<std::pair<uint64_t, size_t>> jumpFrames;
-    for (size_t i = 0; i < macro.inputs.size(); ++i) {
-        auto const& ev = macro.inputs[i];
-        if (!ev.player2 && ev.button == Button::Jump) {
-            jumpFrames.push_back({ev.frame, i});
-        }
-    }
-    for (size_t i = 1; i < jumpFrames.size(); ++i) {
-        double delta = static_cast<double>(jumpFrames[i].first - jumpFrames[i - 1].first);
-        if (delta < minFrames) {
-            bad.push_back(jumpFrames[i].second);
+    // Per-channel down-event spacing (3 solenoids can fire in parallel).
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        uint64_t last = 0;
+        bool have = false;
+        for (size_t i = 0; i < macro.inputs.size(); ++i) {
+            auto const& ev = macro.inputs[i];
+            if (!ev.down || ev.channel != ch) continue;
+            if (have) {
+                double delta = static_cast<double>(ev.frame - last);
+                if (delta < minFrames) bad.push_back(i);
+            }
+            last = ev.frame;
+            have = true;
         }
     }
     return bad;
@@ -148,13 +149,12 @@ std::vector<size_t> MacroLoader::findTightSpacings(Macro const& macro, double mi
 size_t MacroLoader::countUnsupportedEvents(Macro const& macro, bool jumpOnly) {
     size_t n = 0;
     for (auto const& ev : macro.inputs) {
-        if (ev.player2) {
+        if (ev.channel <= 2) continue;
+        if (jumpOnly && ev.button != Button::Jump) {
             ++n;
             continue;
         }
-        if (jumpOnly && ev.button != Button::Jump) {
-            ++n;
-        }
+        ++n;
     }
     return n;
 }

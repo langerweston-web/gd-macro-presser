@@ -1,45 +1,52 @@
-Peko Actuator — 3D print / order notes
-======================================
+Peko Actuator — 3D print / order notes (v2 — 3-channel + ESP32)
+==============================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
-Prefer PLA (cheap) or PETG (tougher for the arm). Color: any.
+Prefer PLA (cheap) or PETG (tougher for the arm). TPU optional for damping_pad.
 
-QUANTITY (one full kit)
------------------------
+QUANTITY (one full 3-key kit)
+----------------------------
 1× enclosure_base.stl
 1× enclosure_lid.stl
 1× arm_tower.stl
-1× arm_bridge.stl
-1× solenoid_clamp.stl          (if using solenoid)
-1× servo_mount.stl             (optional alternate tip — order only if using SG90/MG90S instead)
-1× key_saddle_*.stl            (pick ONE: 1u, 1_25u, or spacebar_6_25u)
-1× plunger_tip.stl             (recommended with solenoid)
+1× arm_rail.stl                 (slotted rail for 3 sliding clamps)
+3× solenoid_clamp.stl
+3× quiet_plunger_tip.stl        (or plunger_tip.stl hard tip)
+3× damping_pad.stl              (or cut foam to pocket size)
+3× key_saddle_*.stl             (match your key widths; often 3× 1u)
+1× sensor_holder.stl
+1× sensor_suction_ring.stl      (optional with suction cup)
+1× servo_mount.stl              (optional — servo is optional on v2)
 
 MATERIAL / SETTINGS
 -------------------
 - Layer height: 0.2 mm
 - Nozzle: 0.4 mm
-- Infill: 15–20% (arm_tower base area: 30%+)
+- Infill: 15–20% (arm_tower base: 30%+)
 - Walls: ≥2
-- Supports: none needed if oriented as below
+- Supports: none if oriented as below
+- damping_pad: TPU 95A if available; else cut 2 mm foam
 
 ORIENTATION ON BED
 ------------------
-enclosure_base       — outer floor flat on bed (USB/barrel cutouts vertical)
-enclosure_lid        — outer top face up (window/buttons face up)
+enclosure_base       — outer floor flat on bed
+enclosure_lid        — outer top face up
 arm_tower            — large base flat on bed
-arm_bridge           — largest flat face on bed
-solenoid_clamp       — flat flange down
-servo_mount          — largest face down
-key_saddle_*         — plate flat on bed (socket facing up)
-plunger_tip          — standing on flange (axis vertical)
+arm_rail             — largest flat face on bed
+solenoid_clamp       — slide plate flat on bed
+quiet_plunger_tip    — standing on shaft end (pocket up)
+key_saddle_*         — plate flat (socket up)
+sensor_holder        — flange flat on bed
+sensor_suction_ring  — flat
 
 HARDWARE (not printed)
 ----------------------
-M3 screws/nuts for lid + arm height slot; rubber feet for base recesses;
-double-sided tape under key saddle; optional washers in tower weight pocket.
+M3 screws/nuts for lid, tower height, rail clamps; rubber feet;
+double-sided tape under saddles; 20 mm suction cup for sensor (optional);
+rubber/foam discs (~5 mm Ø × 2 mm) for quiet tips.
 
 SOURCES
 -------
-Parametric OpenSCAD: peko_enclosure.scad, peko_arm.scad, peko_key_adapter.scad
-Re-export STLs: ./export_stls.sh
+OpenSCAD: peko_enclosure.scad, peko_arm.scad, peko_key_adapter.scad,
+          peko_sensor_holder.scad, assembly_preview.scad
+Re-export: ./export_stls.sh

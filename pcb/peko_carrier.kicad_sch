@@ -1,0 +1,22 @@
+(kicad_sch (version 20230121) (generator eeschema)
+
+  (paper "A4")
+
+  (title_block
+    (title "Peko Actuator Carrier")
+    (date "2026-11-29")
+    (rev "2.0")
+    (company "Peko Actuator")
+    (comment 1 "ESP32 + 3× IRLZ44N solenoid drivers + SD/OLED/optical headers")
+  )
+
+  (text "See pcb/README.md and BOM.csv for net map.\nSchematic is a documentation stub; PCB footprints are authoritative.\n\nPower: 12V PSU → J_VIN → coils → Q drain; buck 12→5V → J_5V → ESP32.\nGates: ESP32 GPIO25/26/27 → 220R → Q gate; 10k pulldown to GND.\nFlyback 1N4007 across each coil."
+    (exclude_from_sim no)
+    (at 30 40 0)
+    (effects (font (size 1.5 1.5)) (justify left top))
+  )
+
+  (sheet_instances
+    (path "/" (page "1"))
+  )
+)

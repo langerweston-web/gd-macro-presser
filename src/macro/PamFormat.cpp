@@ -16,7 +16,7 @@ uint8_t PamFormat::packFlags(InputEvent const& ev) {
     return flags;
 }
 
-InputEvent PamFormat::unpackEvent(uint32_t frame, uint8_t flags) {
+InputEvent PamFormat::unpackEvent(uint32_t frame, uint8_t flags, uint8_t channel) {
     InputEvent ev;
     ev.frame = frame;
     ev.down = (flags & 0x01) != 0;
@@ -26,13 +26,14 @@ InputEvent PamFormat::unpackEvent(uint32_t frame, uint8_t flags) {
         case 2: ev.button = Button::Right; break;
         default: ev.button = Button::Jump; break;
     }
+    ev.channel = channel;
     return ev;
 }
 
 std::vector<uint8_t> PamFormat::encode(Macro const& macro) {
     std::vector<uint8_t> out;
-    out.resize(HeaderSize + macro.inputs.size() * EventSize);
-    std::memcpy(out.data(), Magic, 4);
+    out.resize(HeaderSize + macro.inputs.size() * EventSize2);
+    std::memcpy(out.data(), Magic2, 4);
     float fps = static_cast<float>(macro.fps);
     std::memcpy(out.data() + 4, &fps, 4);
     uint32_t count = static_cast<uint32_t>(macro.inputs.size());
@@ -42,7 +43,8 @@ std::vector<uint8_t> PamFormat::encode(Macro const& macro) {
         uint32_t frame = static_cast<uint32_t>(ev.frame);
         std::memcpy(out.data() + off, &frame, 4);
         out[off + 4] = packFlags(ev);
-        off += EventSize;
+        out[off + 5] = ev.channel; // usually 0xFF until mapped
+        off += EventSize2;
     }
     return out;
 }
@@ -50,31 +52,40 @@ std::vector<uint8_t> PamFormat::encode(Macro const& macro) {
 ParseResult PamFormat::decode(std::vector<uint8_t> const& data, std::string const& sourceName) {
     ParseResult result;
     result.macro.sourcePath = sourceName;
-    result.macro.formatName = "PAM1";
     if (data.size() < HeaderSize) {
         result.error = "PAM too small";
         return result;
     }
-    if (std::memcmp(data.data(), Magic, 4) != 0) {
-        result.error = "Bad PAM magic";
+
+    bool pam2 = std::memcmp(data.data(), Magic2, 4) == 0;
+    bool pam1 = std::memcmp(data.data(), Magic1, 4) == 0;
+    if (!pam1 && !pam2) {
+        result.error = "Bad PAM magic (want PAM1 or PAM2)";
         return result;
     }
+
+    result.macro.formatName = pam2 ? "PAM2" : "PAM1";
     float fps = 240.f;
     uint32_t count = 0;
     std::memcpy(&fps, data.data() + 4, 4);
     std::memcpy(&count, data.data() + 8, 4);
     result.macro.fps = fps;
-    size_t need = HeaderSize + static_cast<size_t>(count) * EventSize;
+
+    size_t evSize = pam2 ? EventSize2 : EventSize1;
+    size_t need = HeaderSize + static_cast<size_t>(count) * evSize;
     if (data.size() < need) {
         result.error = "PAM truncated";
         return result;
     }
+
     result.macro.inputs.reserve(count);
     for (uint32_t i = 0; i < count; ++i) {
-        size_t off = HeaderSize + static_cast<size_t>(i) * EventSize;
+        size_t off = HeaderSize + static_cast<size_t>(i) * evSize;
         uint32_t frame = 0;
         std::memcpy(&frame, data.data() + off, 4);
-        result.macro.inputs.push_back(unpackEvent(frame, data[off + 4]));
+        uint8_t flags = data[off + 4];
+        uint8_t ch = pam2 ? data[off + 5] : ChannelUnresolved;
+        result.macro.inputs.push_back(unpackEvent(frame, flags, ch));
     }
     result.ok = true;
     return result;

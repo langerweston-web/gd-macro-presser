@@ -5,13 +5,10 @@
 	},
 	"id": "cursor.peko-actuator",
 	"name": "Peko Actuator",
-	"version": "v1.0.0",
+	"version": "v2.0.0",
 	"developer": "Cursor Agent",
-	"description": "Plays Pekobot/xdBot macros by driving a physical Arduino key actuator over USB serial.",
+	"description": "3-channel physical solenoid playback for Pekobot/xdBot/GDR macros over USB serial + SD.",
 	"tags": ["gameplay", "utility", "offline"],
-	"links": {
-		"source": "https://github.com/"
-	},
 	"dependencies": {
 		"geode.node-ids": ">=v1.21.0"
 	},
@@ -22,68 +19,142 @@
 		},
 		"com-port": {
 			"name": "COM port",
-			"description": "Windows serial port for the Arduino (e.g. COM3). Leave empty to auto-pick the first available COM port.",
 			"type": "string",
 			"default": "COM3"
 		},
 		"baud-rate": {
 			"name": "Baud rate",
-			"description": "Must match the Arduino sketch (default 115200).",
 			"type": "int",
 			"default": 115200,
 			"min": 9600,
 			"max": 1000000
 		},
-		"actuator-type": {
-			"name": "Actuator type",
-			"description": "Sent to the Arduino as config. Servo = SG90 on pin 9. Solenoid = MOSFET-driven coil.",
-			"type": "string",
-			"default": "servo",
-			"one-of": ["servo", "solenoid"]
-		},
-		"latency-title": {
+		"map-title": {
 			"type": "title",
-			"name": "Timing"
+			"name": "Channel mapping"
 		},
-		"latency-offset-ms": {
-			"name": "Latency offset (ms)",
-			"description": "Commands are sent this many milliseconds before the recorded frame so the actuator can finish moving. Use Calibration in the in-game panel to measure.",
+		"map-preset": {
+			"name": "Map preset",
+			"description": "platformer = P1 Left/Right/Jump → CH0/1/2. twoplayer = P1 Jump, P2 Jump, P1 Left → CH0/1/2.",
+			"type": "string",
+			"default": "platformer",
+			"one-of": ["platformer", "twoplayer"]
+		},
+		"timing-title": {
+			"type": "title",
+			"name": "Timing (per channel, ms)"
+		},
+		"latency-ch0-ms": {
+			"name": "CH0 latency",
 			"type": "float",
 			"default": 40.0,
 			"min": 0.0,
 			"max": 250.0,
-			"control": {
-				"slider": true,
-				"slider-step": 1.0
-			}
+			"control": { "slider": true, "slider-step": 1.0 }
+		},
+		"latency-ch1-ms": {
+			"name": "CH1 latency",
+			"type": "float",
+			"default": 40.0,
+			"min": 0.0,
+			"max": 250.0,
+			"control": { "slider": true, "slider-step": 1.0 }
+		},
+		"latency-ch2-ms": {
+			"name": "CH2 latency",
+			"type": "float",
+			"default": 40.0,
+			"min": 0.0,
+			"max": 250.0,
+			"control": { "slider": true, "slider-step": 1.0 }
 		},
 		"min-press-spacing-ms": {
 			"name": "Min press spacing (ms)",
-			"description": "Hardware floor for press→press or press→release→press. Macros denser than this show a warning. Typical SG90 ≈ 80–120 ms; solenoid ≈ 25–50 ms.",
+			"description": "Warn when same-channel events are closer than this. Typical solenoid ≈ 25–50 ms.",
 			"type": "float",
-			"default": 80.0,
+			"default": 40.0,
 			"min": 10.0,
 			"max": 300.0,
-			"control": {
-				"slider": true,
-				"slider-step": 5.0
-			}
+			"control": { "slider": true, "slider-step": 5.0 }
 		},
 		"playback-title": {
 			"type": "title",
 			"name": "Playback"
 		},
-		"jump-only": {
-			"name": "Jump only (ignore left/right)",
-			"description": "A single physical actuator can only hit one key. When enabled, only button 1 (jump) for player 1 is sent. Left/right and player 2 are skipped with a count in the status line.",
+		"auto-connect": {
+			"name": "Auto-connect on playback",
 			"type": "bool",
 			"default": true
 		},
-		"auto-connect": {
-			"name": "Auto-connect on playback",
-			"description": "Open the serial port when playback is enabled.",
+		"auto-start": {
+			"name": "Auto-start device",
+			"description": "On level enter: upload PAM named <id>_<level>.pam and arm/start. On attempt restart: re-arm. On death/exit: stop. Live P/R presses still stream while playing.",
 			"type": "bool",
 			"default": true
+		},
+		"wifi-control": {
+			"name": "Also control over Wi-Fi",
+			"description": "Mirror press/start/stop/upload to the ESP32 HTTP API (SoftAP 192.168.4.1 or your STA IP).",
+			"type": "bool",
+			"default": false
+		},
+		"wifi-host": {
+			"name": "ESP32 Wi-Fi host",
+			"description": "Hostname or IP, optional :port. Default SoftAP address.",
+			"type": "string",
+			"default": "192.168.4.1"
+		},
+		"calib-channel": {
+			"name": "Calibration channel",
+			"description": "Which solenoid (0–2) the Calib button measures.",
+			"type": "int",
+			"default": 2,
+			"min": 0,
+			"max": 2
+		},
+		"practice-title": {
+			"type": "title",
+			"name": "Practice mode"
+		},
+		"prac-start-pct": {
+			"name": "Start %",
+			"type": "int",
+			"default": 0,
+			"min": 0,
+			"max": 99
+		},
+		"prac-end-pct": {
+			"name": "End %",
+			"type": "int",
+			"default": 100,
+			"min": 1,
+			"max": 100
+		},
+		"slow-mo": {
+			"name": "Slow-mo multiplier",
+			"description": "1.0 = realtime, 0.5 = half speed. Synced to device.",
+			"type": "float",
+			"default": 1.0,
+			"min": 0.1,
+			"max": 2.0,
+			"control": { "slider": true, "slider-step": 0.1 }
+		},
+		"optical-title": {
+			"type": "title",
+			"name": "Optical sync"
+		},
+		"optical-sync": {
+			"name": "Flash corner on attempt start",
+			"description": "White patch in the screen corner; light sensor on the device arms playback.",
+			"type": "bool",
+			"default": true
+		},
+		"optical-threshold": {
+			"name": "Optical ADC threshold",
+			"type": "int",
+			"default": 1800,
+			"min": 50,
+			"max": 4000
 		}
 	}
 }

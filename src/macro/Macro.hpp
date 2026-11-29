@@ -17,6 +17,8 @@ struct InputEvent {
     Button button = Button::Jump;
     bool player2 = false;
     bool down = false;
+    /// 0..2 solenoid channel, or 0xFF if unresolved (map at playback).
+    uint8_t channel = 0xFF;
 };
 
 struct Macro {

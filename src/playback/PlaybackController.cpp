@@ -6,6 +6,8 @@
 #include <Geode/loader/Mod.hpp>
 #include <Geode/loader/Log.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <fstream>
 #include <functional>
@@ -16,16 +18,10 @@ using namespace geode::prelude;
 namespace peko {
 namespace {
 
-void appendDeviceLines(
-    SerialPort& serial,
-    std::string& accum,
-    std::function<void(std::string const&)> onLine
-) {
+void appendDeviceLines(DeviceTransport& serial, std::string& accum, std::function<void(std::string const&)> onLine) {
     char buf[128];
     int n = serial.readAvailable(buf, 127, 0);
-    if (n > 0) {
-        accum.append(buf, n);
-    }
+    if (n > 0) accum.append(buf, n);
     size_t pos;
     while ((pos = accum.find('\n')) != std::string::npos) {
         auto line = accum.substr(0, pos);
@@ -60,18 +56,60 @@ void PlaybackController::setError(std::string s) {
     log::error("[PekoActuator] {}", m_error);
 }
 
-bool PlaybackController::jumpOnly() const {
-    return Mod::get()->getSettingValue<bool>("jump-only");
+void PlaybackController::reloadMapFromSettings() {
+    auto preset = Mod::get()->getSettingValue<std::string>("map-preset");
+    m_map = (preset == "twoplayer") ? ChannelMap::twoPlayer() : ChannelMap::platformer();
+}
+
+void PlaybackController::reloadPracticeFromSettings() {
+    auto startPct = Mod::get()->getSettingValue<int64_t>("prac-start-pct");
+    auto endPct = Mod::get()->getSettingValue<int64_t>("prac-end-pct");
+    if (endPct < 1) endPct = 100;
+    if (startPct < 0) startPct = 0;
+    if (startPct >= endPct) startPct = endPct > 1 ? endPct - 1 : 0;
+    m_pracStartFrame = 0;
+    m_pracEndFrame = UINT64_MAX;
+    if (m_hasMacro && m_macroMaxFrame > 0) {
+        m_pracStartFrame = static_cast<uint64_t>((startPct / 100.0) * m_macroMaxFrame);
+        if (endPct >= 100) m_pracEndFrame = UINT64_MAX;
+        else m_pracEndFrame = static_cast<uint64_t>((endPct / 100.0) * m_macroMaxFrame);
+    }
+}
+
+double PlaybackController::slowMo() const {
+    return Mod::get()->getSettingValue<double>("slow-mo");
 }
 
 double PlaybackController::minSpacingMs() const {
     return Mod::get()->getSettingValue<double>("min-press-spacing-ms");
 }
 
-double PlaybackController::latencyFrames() const {
+bool PlaybackController::eventInPracticeWindow(InputEvent const& ev) const {
+    if (ev.frame < m_pracStartFrame) return false;
+    if (m_pracEndFrame != UINT64_MAX && ev.frame > m_pracEndFrame) return false;
+    return true;
+}
+
+bool PlaybackController::opticalFlashActive() const {
+    return std::chrono::steady_clock::now() < m_opticalFlashUntil;
+}
+
+double PlaybackController::latencyMsForChannel(uint8_t ch) const {
+    switch (ch) {
+        case 0: return Mod::get()->getSettingValue<double>("latency-ch0-ms");
+        case 1: return Mod::get()->getSettingValue<double>("latency-ch1-ms");
+        default: return Mod::get()->getSettingValue<double>("latency-ch2-ms");
+    }
+}
+
+double PlaybackController::latencyFramesFor(InputEvent const& ev) const {
     if (!m_hasMacro || m_macro.fps <= 0.0) return 0.0;
-    double ms = Mod::get()->getSettingValue<double>("latency-offset-ms");
-    return (ms / 1000.0) * m_macro.fps;
+    uint8_t ch = ev.channel;
+    if (ch > 2) ch = m_map.channelFor(ev.button, ev.player2);
+    if (ch > 2) ch = 0;
+    double fpsEff = m_macro.fps * slowMo();
+    if (fpsEff < 1.0) fpsEff = 1.0;
+    return (latencyMsForChannel(ch) / 1000.0) * fpsEff;
 }
 
 Macro const* PlaybackController::macro() const {
@@ -90,28 +128,80 @@ ActuatorProtocol::State PlaybackController::protocolState() const {
 }
 
 void PlaybackController::sendMacroName() {
-    if (!m_serial.isOpen()) return;
-    std::string name = m_hasMacro
-        ? std::filesystem::path(m_macro.sourcePath).filename().string()
-        : "-";
+    if (!m_dev.serialOpen()) return;
+    std::string name = m_hasMacro ? std::filesystem::path(m_macro.sourcePath).filename().string() : "-";
     if (name.size() > 20) name.resize(20);
     std::string packet;
     packet.push_back(ActuatorProtocol::SetMacroName);
     packet.push_back(static_cast<char>(name.size()));
     packet += name;
-    m_serial.writeString(packet);
+    m_dev.writeString(packet);
+}
+
+void PlaybackController::sendMappingToDevice() {
+    if (!m_dev.serialOpen()) return;
+    auto preset = Mod::get()->getSettingValue<std::string>("map-preset");
+    uint8_t p = (preset == "twoplayer") ? 1 : 0;
+    uint8_t buf[2] = { static_cast<uint8_t>(ActuatorProtocol::SetPreset), p };
+    m_dev.writeBytes(buf, 2);
+
+    for (uint8_t ch = 0; ch < 3; ++ch) {
+        double ms = latencyMsForChannel(ch);
+        uint16_t v = static_cast<uint16_t>(ms + 0.5);
+        uint8_t lb[4] = {
+            static_cast<uint8_t>(ActuatorProtocol::SetChannelLatency),
+            ch,
+            static_cast<uint8_t>(v & 0xff),
+            static_cast<uint8_t>((v >> 8) & 0xff)
+        };
+        m_dev.writeBytes(lb, 4);
+    }
+    sendPracticeToDevice();
+    sendOpticalToDevice();
+}
+
+void PlaybackController::sendPracticeToDevice() {
+    if (!m_dev.serialOpen()) return;
+    auto startPct = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("prac-start-pct"));
+    auto endPct = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("prac-end-pct"));
+    auto slow = Mod::get()->getSettingValue<double>("slow-mo");
+    uint8_t slowByte = static_cast<uint8_t>(std::max(10.0, std::min(200.0, slow * 100.0)) + 0.5);
+    uint8_t pkt[4] = {
+        static_cast<uint8_t>(ActuatorProtocol::SetPractice),
+        startPct,
+        endPct ? endPct : static_cast<uint8_t>(100),
+        slowByte
+    };
+    m_dev.writeBytes(pkt, 4);
+}
+
+void PlaybackController::sendOpticalToDevice() {
+    if (!m_dev.serialOpen()) return;
+    bool en = Mod::get()->getSettingValue<bool>("optical-sync");
+    auto thr = static_cast<uint16_t>(Mod::get()->getSettingValue<int64_t>("optical-threshold"));
+    uint8_t pkt[4] = {
+        static_cast<uint8_t>(ActuatorProtocol::SetOptical),
+        static_cast<uint8_t>(en ? 1 : 0),
+        static_cast<uint8_t>(thr & 0xff),
+        static_cast<uint8_t>((thr >> 8) & 0xff)
+    };
+    m_dev.writeBytes(pkt, 4);
+}
+
+void PlaybackController::armOpticalSync() {
+    if (!m_dev.serialOpen()) return;
+    if (!Mod::get()->getSettingValue<bool>("optical-sync")) return;
+    m_dev.writeByte(ActuatorProtocol::ArmOptical);
+    m_opticalFlashUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
 }
 
 void PlaybackController::sendStatusUpdate(uint64_t frame) {
-    if (!m_serial.isOpen()) return;
+    if (!m_dev.serialOpen()) return;
     auto now = std::chrono::steady_clock::now();
     bool force = (m_state != PlaybackState::Playing);
-    if (!force && now - m_lastStatusSent < std::chrono::milliseconds(100)) {
-        return;
-    }
+    if (!force && now - m_lastStatusSent < std::chrono::milliseconds(100)) return;
     m_lastStatusSent = now;
     m_lastFrame = frame;
-
     uint8_t buf[10];
     buf[0] = static_cast<uint8_t>(ActuatorProtocol::StatusUpdate);
     buf[1] = static_cast<uint8_t>(protocolState());
@@ -119,20 +209,20 @@ void PlaybackController::sendStatusUpdate(uint64_t frame) {
     uint32_t p = m_pressCount;
     std::memcpy(buf + 2, &f, 4);
     std::memcpy(buf + 6, &p, 4);
-    m_serial.writeBytes(buf, sizeof(buf));
+    m_dev.writeBytes(buf, sizeof(buf));
 }
 
 void PlaybackController::handleDeviceLine(std::string const& line) {
     if (line == "!STOP") {
         m_enabled = false;
-        if (m_actuatorDown) sendPress(false);
+        for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
         m_state = m_hasMacro ? PlaybackState::Ready : PlaybackState::Idle;
         setStatus("Stopped from Arduino menu");
         sendStatusUpdate(m_lastFrame);
     }
     else if (line == "!PAUSE") {
         if (m_enabled && m_hasMacro) {
-            if (m_actuatorDown) sendPress(false);
+            for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
             m_state = PlaybackState::Paused;
             setStatus("Paused from Arduino menu");
             sendStatusUpdate(m_lastFrame);
@@ -155,37 +245,40 @@ bool PlaybackController::loadMacro(std::filesystem::path const& path) {
         m_hasMacro = false;
         return false;
     }
-
+    reloadMapFromSettings();
     m_macro = std::move(parsed.macro);
+    m_map.applyTo(m_macro);
     m_hasMacro = true;
+    m_macroMaxFrame = 0;
+    for (auto const& ev : m_macro.inputs) {
+        if (ev.frame > m_macroMaxFrame) m_macroMaxFrame = ev.frame;
+    }
+    reloadPracticeFromSettings();
     m_tightCount = MacroLoader::findTightSpacings(m_macro, minSpacingMs()).size();
-    m_skippedCount = MacroLoader::countUnsupportedEvents(m_macro, jumpOnly());
+    m_skippedCount = 0;
+    for (auto const& ev : m_macro.inputs) {
+        if (ev.channel > 2) ++m_skippedCount;
+    }
     m_nextIndex = 0;
-    m_baseFrame = 0;
     m_pressCount = 0;
     m_state = PlaybackState::Ready;
     m_error.clear();
 
     std::string warn;
-    if (m_tightCount > 0) {
-        warn += fmt::format(" | WARN: {} inputs closer than hardware min spacing", m_tightCount);
-    }
-    if (m_skippedCount > 0) {
-        warn += fmt::format(" | {} events skipped (non-jump / P2)", m_skippedCount);
-    }
-    if (m_macro.hasPhysicsFixes) {
-        warn += " | file had physics/extension data (ignored)";
-    }
+    if (m_tightCount > 0) warn += fmt::format(" | WARN: {} tight spacings", m_tightCount);
+    if (m_skippedCount > 0) warn += fmt::format(" | {} unmapped events skipped", m_skippedCount);
 
     setStatus(fmt::format(
-        "Loaded {} ({}): {} inputs @ {:.0f} TPS{}",
+        "Loaded {} ({}): {} inputs @ {:.0f} TPS | {}{}",
         std::filesystem::path(m_macro.sourcePath).filename().string(),
         m_macro.formatName,
         m_macro.inputs.size(),
         m_macro.fps,
+        m_map.describe(),
         warn
     ));
     sendMacroName();
+    sendMappingToDevice();
     sendStatusUpdate(0);
     return true;
 }
@@ -207,7 +300,7 @@ void PlaybackController::setPaused(bool paused) {
     std::lock_guard lock(m_mutex);
     if (!m_enabled || !m_hasMacro) return;
     if (paused) {
-        if (m_actuatorDown) sendPress(false);
+        for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
         m_state = PlaybackState::Paused;
         setStatus("Playback paused");
     }
@@ -222,6 +315,8 @@ void PlaybackController::setEnabled(bool on) {
     bool wantConnect = false;
     {
         std::lock_guard lock(m_mutex);
+        reloadMapFromSettings();
+        if (m_hasMacro) m_map.applyTo(m_macro);
         m_enabled = on;
         if (on) {
             if (!m_hasMacro) {
@@ -229,171 +324,206 @@ void PlaybackController::setEnabled(bool on) {
                 m_enabled = false;
                 return;
             }
-            wantConnect = Mod::get()->getSettingValue<bool>("auto-connect") && !m_serial.isOpen();
+            wantConnect = Mod::get()->getSettingValue<bool>("auto-connect") && !m_dev.serialOpen();
             m_state = PlaybackState::Ready;
             m_nextIndex = 0;
-            m_baseFrame = 0;
             m_pressCount = 0;
             setStatus("Playback armed — enter a level");
+            sendMappingToDevice();
             sendStatusUpdate(0);
         }
         else {
-            if (m_actuatorDown) sendPress(false);
+            for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
             m_state = m_hasMacro ? PlaybackState::Ready : PlaybackState::Idle;
             setStatus(m_hasMacro ? "Playback off" : "No macro loaded");
             sendStatusUpdate(m_lastFrame);
         }
     }
-    if (wantConnect) {
-        connectSerial();
-    }
+    if (wantConnect) connectSerial();
+}
+
+void PlaybackController::configureTransportFromSettings() {
+    m_dev.setWifiEnabled(Mod::get()->getSettingValue<bool>("wifi-control"));
+    m_dev.setWifiHost(Mod::get()->getSettingValue<std::string>("wifi-host"));
+}
+
+bool PlaybackController::autoStartEnabled() const {
+    return Mod::get()->getSettingValue<bool>("auto-start");
 }
 
 bool PlaybackController::connectSerial() {
     std::lock_guard lock(m_mutex);
+    configureTransportFromSettings();
     auto port = Mod::get()->getSettingValue<std::string>("com-port");
     auto baud = static_cast<int>(Mod::get()->getSettingValue<int64_t>("baud-rate"));
     if (port.empty()) {
         auto ports = SerialPort::listPorts();
         if (ports.empty()) {
+            if (m_dev.wifiEnabled()) {
+                setStatus("No COM port — Wi-Fi control only");
+                return true;
+            }
             setError("No COM ports found");
             return false;
         }
         port = ports.front();
     }
-    if (!m_serial.open(port, baud)) {
-        setError(m_serial.lastError());
+    if (!m_dev.connectSerial(port, baud)) {
+        if (m_dev.wifiEnabled()) {
+            setStatus("Serial failed; using Wi-Fi " + m_dev.wifiHost());
+            return true;
+        }
+        setError(m_dev.lastError());
         return false;
     }
-    if (!sendHandshakeAndConfig()) {
-        return false;
-    }
+    if (!sendHandshakeAndConfig()) return false;
     sendMacroName();
+    sendMappingToDevice();
     sendStatusUpdate(m_lastFrame);
-    setStatus("Serial connected on " + port);
+    setStatus("Serial connected on " + port + (m_dev.wifiEnabled() ? " (+Wi-Fi)" : ""));
     return true;
 }
 
 void PlaybackController::disconnectSerial() {
     std::lock_guard lock(m_mutex);
-    if (m_actuatorDown) sendPress(false);
-    m_serial.close();
+    for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
+    m_dev.disconnectSerial();
     setStatus("Serial disconnected");
 }
 
 bool PlaybackController::serialConnected() const {
-    return m_serial.isOpen();
+    return m_dev.serialOpen() || m_dev.wifiEnabled();
 }
 
 bool PlaybackController::sendHandshakeAndConfig() {
-    if (!m_serial.isOpen()) return false;
-    if (!m_serial.writeByte(ActuatorProtocol::Handshake)) {
-        setError(m_serial.lastError());
+    if (!m_dev.serialOpen()) return m_dev.wifiEnabled();
+    if (!m_dev.writeByte(ActuatorProtocol::Handshake)) {
+        setError(m_dev.lastError());
         return false;
     }
-    auto mode = Mod::get()->getSettingValue<std::string>("actuator-type");
-    char modeCmd = (mode == "solenoid") ? ActuatorProtocol::ModeSolenoid : ActuatorProtocol::ModeServo;
-    m_serial.writeByte(modeCmd);
+    m_dev.writeByte(ActuatorProtocol::ModeSolenoid);
     char buf[64]{};
-    if (m_serial.readAvailable(buf, 63, 200) <= 0) {
-        log::warn("[PekoActuator] No ACK from Arduino (continuing)");
+    int n = m_dev.readAvailable(buf, 63, 300);
+    std::string ack(buf, n > 0 ? n : 0);
+    if (ack.find("ACK") == std::string::npos) {
+        log::warn("[PekoActuator] No ACK/ACK3 from device (continuing)");
     }
+    return true;
+}
+
+bool PlaybackController::sendPress(uint8_t channel, bool down) {
+    if (channel > 2) return false;
+    bool ok = false;
+    if (m_dev.serialOpen()) {
+        uint8_t pkt[2] = {
+            static_cast<uint8_t>(down ? ActuatorProtocol::Press : ActuatorProtocol::Release),
+            channel
+        };
+        ok = m_dev.writeBytes(pkt, 2);
+        if (!ok) setError(m_dev.lastError());
+    }
+    if (m_dev.wifiEnabled()) {
+        ok = m_dev.wifiPress(channel, down) || ok;
+    }
+    if (!ok && !m_dev.serialOpen() && !m_dev.wifiEnabled()) return false;
+    if (down) ++m_pressCount;
+    m_actuatorDown[channel] = down;
     return true;
 }
 
 bool PlaybackController::sendTestPress() {
-    if (!m_serial.isOpen()) {
-        if (!connectSerial()) return false;
-    }
+    if (!m_dev.serialOpen() && !connectSerial()) return false;
     std::lock_guard lock(m_mutex);
-    if (!m_serial.writeByte(ActuatorProtocol::Test)) {
-        setError(m_serial.lastError());
-        return false;
-    }
+    auto ch = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("calib-channel"));
+    if (ch > 2) ch = 0;
+    uint8_t pkt[2] = { static_cast<uint8_t>(ActuatorProtocol::Test), ch };
+    if (!m_dev.writeBytes(pkt, 2)) { setError(m_dev.lastError()); return false; }
     ++m_pressCount;
-    setStatus("Sent test press (T)");
+    setStatus(fmt::format("Test press CH{}", ch));
     sendStatusUpdate(m_lastFrame);
-    return true;
-}
-
-bool PlaybackController::sendPress(bool down) {
-    if (!m_serial.isOpen()) return false;
-    char cmd = down ? ActuatorProtocol::Press : ActuatorProtocol::Release;
-    if (!m_serial.writeByte(cmd)) {
-        setError(m_serial.lastError());
-        return false;
-    }
-    if (down) ++m_pressCount;
-    m_actuatorDown = down;
     return true;
 }
 
 void PlaybackController::pollDeviceCommands() {
     std::lock_guard lock(m_mutex);
-    if (!m_serial.isOpen()) return;
-    appendDeviceLines(m_serial, m_rxAccum, [this](std::string const& line) {
-        this->handleDeviceLine(line);
-    });
+    if (!m_dev.serialOpen()) return;
+    appendDeviceLines(m_dev, m_rxAccum, [this](std::string const& line) { this->handleDeviceLine(line); });
 }
 
 void PlaybackController::resetPlaybackCursor(uint64_t frame) {
-    m_baseFrame = frame;
     m_nextIndex = 0;
     if (!m_hasMacro) return;
-    double lead = latencyFrames();
     while (m_nextIndex < m_macro.inputs.size()) {
         auto const& ev = m_macro.inputs[m_nextIndex];
-        double due = static_cast<double>(ev.frame) - lead;
+        double due = static_cast<double>(ev.frame) - latencyFramesFor(ev);
         if (due >= static_cast<double>(frame)) break;
         ++m_nextIndex;
     }
-    if (m_actuatorDown) sendPress(false);
+    for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
 }
 
 void PlaybackController::onLevelReset() {
-    std::lock_guard lock(m_mutex);
-    if (!m_enabled || !m_hasMacro) return;
-    if (m_state == PlaybackState::Paused) return;
-    resetPlaybackCursor(0);
-    m_state = PlaybackState::Playing;
-    m_pressCount = 0;
-    setStatus("Playback reset (level restart)");
-    sendStatusUpdate(0);
+    bool doAuto = autoStartEnabled();
+    {
+        std::lock_guard lock(m_mutex);
+        if (!doAuto && (!m_enabled || !m_hasMacro || m_state == PlaybackState::Paused)) return;
+        if (!m_hasMacro) return;
+        reloadPracticeFromSettings();
+        resetPlaybackCursor(m_pracStartFrame);
+        m_state = PlaybackState::Playing;
+        m_enabled = true;
+        m_pressCount = 0;
+        m_lastReportedPercent = 0;
+        if (Mod::get()->getSettingValue<bool>("optical-sync")) {
+            m_dev.writeByte(ActuatorProtocol::ArmOptical);
+            m_opticalFlashUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+        }
+        m_dev.writeByte(ActuatorProtocol::StartArm);
+        setStatus("Playback reset (attempt restart)");
+        sendStatusUpdate(m_pracStartFrame);
+    }
+    if (doAuto && m_dev.wifiEnabled()) m_dev.wifiStart();
 }
 
 void PlaybackController::onCheckpointLoad(uint64_t checkpointFrame) {
     std::lock_guard lock(m_mutex);
-    if (!m_enabled || !m_hasMacro) return;
-    if (m_state == PlaybackState::Paused) return;
+    if (!m_enabled || !m_hasMacro || m_state == PlaybackState::Paused) return;
     resetPlaybackCursor(checkpointFrame);
     m_state = PlaybackState::Playing;
-    setStatus(fmt::format("Playback resumed from checkpoint frame {}", checkpointFrame));
+    setStatus(fmt::format("Checkpoint frame {}", checkpointFrame));
     sendStatusUpdate(checkpointFrame);
 }
 
 void PlaybackController::dispatchDueEvents(uint64_t frame) {
     if (!m_enabled || !m_hasMacro) return;
-    if (m_state == PlaybackState::Paused) {
-        sendStatusUpdate(frame);
-        return;
-    }
-    double lead = latencyFrames();
-    bool onlyJump = jumpOnly();
+    if (m_state == PlaybackState::Paused) { sendStatusUpdate(frame); return; }
+
+    // Scale wall-clock vs frames with slow-mo by stretching send times relative to practice start
+    double sm = slowMo();
+    if (sm < 0.1) sm = 0.1;
 
     while (m_nextIndex < m_macro.inputs.size()) {
         auto const& ev = m_macro.inputs[m_nextIndex];
-        double sendAt = static_cast<double>(ev.frame) - lead;
+        if (!eventInPracticeWindow(ev)) {
+            ++m_nextIndex;
+            continue;
+        }
+        // Effective due frame under slow-mo: start + (ev-start)/slowMo, then subtract latency
+        double relative = static_cast<double>(ev.frame - m_pracStartFrame) / sm;
+        double sendAt = static_cast<double>(m_pracStartFrame) + relative - latencyFramesFor(ev);
         if (static_cast<double>(frame) < sendAt) break;
         ++m_nextIndex;
-        if (ev.player2) continue;
-        if (onlyJump && ev.button != Button::Jump) continue;
-        if (ev.button != Button::Jump) continue;
-        sendPress(ev.down);
+
+        uint8_t ch = ev.channel;
+        if (ch > 2) ch = m_map.channelFor(ev.button, ev.player2);
+        if (ch > 2) continue;
+        sendPress(ch, ev.down);
     }
 
-    if (m_nextIndex >= m_macro.inputs.size()) {
+    if (m_nextIndex >= m_macro.inputs.size()
+        || (m_pracEndFrame != UINT64_MAX && frame > m_pracEndFrame)) {
         m_state = PlaybackState::Finished;
-        setStatus("Macro finished");
+        setStatus("Macro finished (practice window)");
     }
     else {
         m_state = PlaybackState::Playing;
@@ -403,104 +533,253 @@ void PlaybackController::dispatchDueEvents(uint64_t frame) {
 
 void PlaybackController::onFrame(uint64_t frame) {
     std::lock_guard lock(m_mutex);
-    if (m_serial.isOpen()) {
-        appendDeviceLines(m_serial, m_rxAccum, [this](std::string const& line) {
-            this->handleDeviceLine(line);
-        });
+    if (m_dev.serialOpen()) {
+        appendDeviceLines(m_dev, m_rxAccum, [this](std::string const& line) { this->handleDeviceLine(line); });
     }
     if (!m_enabled || !m_hasMacro) return;
     dispatchDueEvents(frame);
+    // Approximate level percent from macro frame span for device stats
+    if (m_macroMaxFrame > 0 && m_dev.serialOpen()) {
+        uint8_t pct = static_cast<uint8_t>(std::min<uint64_t>(100, (frame * 100) / m_macroMaxFrame));
+        if (pct != m_lastReportedPercent) {
+            auto now = std::chrono::steady_clock::now();
+            if (now - m_lastProgressSent >= std::chrono::milliseconds(250) || pct >= 100) {
+                m_lastProgressSent = now;
+                m_lastReportedPercent = pct;
+                uint8_t pkt[2] = { static_cast<uint8_t>(ActuatorProtocol::ProgressReport), pct };
+                m_dev.writeBytes(pkt, 2);
+            }
+        }
+    }
 }
 
 void PlaybackController::startCalibration() {
-    if (!m_serial.isOpen()) {
-        if (!connectSerial()) return;
-    }
+    if (!m_dev.serialOpen() && !connectSerial()) return;
     std::lock_guard lock(m_mutex);
+    m_calibChannel = static_cast<uint8_t>(Mod::get()->getSettingValue<int64_t>("calib-channel"));
+    if (m_calibChannel > 2) m_calibChannel = 2;
     m_calib = CalibState::WaitingForGameInput;
     m_calibSentAt = std::chrono::steady_clock::now();
-    if (!m_serial.writeByte(ActuatorProtocol::Test)) {
+    uint8_t pkt[2] = { static_cast<uint8_t>(ActuatorProtocol::Test), m_calibChannel };
+    if (!m_dev.writeBytes(pkt, 2)) {
         m_calib = CalibState::Idle;
-        setError(m_serial.lastError());
+        setError(m_dev.lastError());
         return;
     }
-    setStatus("Calibration: waiting for in-game jump…");
+    setStatus(fmt::format("Calibration CH{}: waiting for in-game jump…", m_calibChannel));
 }
 
 void PlaybackController::onPlayerJump(bool player2, bool down) {
     std::lock_guard lock(m_mutex);
-    if (m_calib != CalibState::WaitingForGameInput) return;
-    if (player2 || !down) return;
+    if (m_calib != CalibState::WaitingForGameInput || !down) return;
     auto now = std::chrono::steady_clock::now();
     m_measuredLatencyMs = std::chrono::duration<double, std::milli>(now - m_calibSentAt).count();
     m_calib = CalibState::Idle;
-    (void)Mod::get()->setSettingValue("latency-offset-ms", m_measuredLatencyMs);
-    setStatus(fmt::format(
-        "Calibration done: {:.1f} ms (saved to latency offset)",
-        m_measuredLatencyMs
-    ));
+    char const* key = "latency-ch2-ms";
+    if (m_calibChannel == 0) key = "latency-ch0-ms";
+    else if (m_calibChannel == 1) key = "latency-ch1-ms";
+    (void)Mod::get()->setSettingValue(key, m_measuredLatencyMs);
+    uint16_t v = static_cast<uint16_t>(m_measuredLatencyMs + 0.5);
+    uint8_t lb[4] = {
+        static_cast<uint8_t>(ActuatorProtocol::SetChannelLatency),
+        m_calibChannel,
+        static_cast<uint8_t>(v & 0xff),
+        static_cast<uint8_t>((v >> 8) & 0xff)
+    };
+    m_dev.writeBytes(lb, 4);
+    setStatus(fmt::format("Calib CH{}: {:.1f} ms saved", m_calibChannel, m_measuredLatencyMs));
+}
+
+void PlaybackController::onProgressPercent(uint8_t percent) {
+    std::lock_guard lock(m_mutex);
+    if (!m_dev.serialOpen()) return;
+    if (percent == m_lastReportedPercent) return;
+    auto now = std::chrono::steady_clock::now();
+    if (now - m_lastProgressSent < std::chrono::milliseconds(200) && percent < 100) return;
+    m_lastProgressSent = now;
+    m_lastReportedPercent = percent;
+    uint8_t pkt[2] = { static_cast<uint8_t>(ActuatorProtocol::ProgressReport), percent };
+    m_dev.writeBytes(pkt, 2);
 }
 
 bool PlaybackController::uploadPamToDevice(std::filesystem::path const& pamPath) {
-    if (!m_serial.isOpen()) {
+    configureTransportFromSettings();
+    if (!m_dev.serialOpen() && !m_dev.wifiEnabled()) {
         if (!connectSerial()) return false;
     }
-
     std::ifstream in(pamPath, std::ios::binary);
-    if (!in) {
-        setError("Cannot open PAM for upload");
-        return false;
-    }
+    if (!in) { setError("Cannot open PAM for upload"); return false; }
     in.seekg(0, std::ios::end);
     auto size = static_cast<uint32_t>(in.tellg());
     in.seekg(0, std::ios::beg);
     std::vector<uint8_t> data(size);
     in.read(reinterpret_cast<char*>(data.data()), size);
-
     std::string name = pamPath.filename().string();
     if (name.size() > 20) name.resize(20);
 
     std::lock_guard lock(m_mutex);
-    std::string header;
-    header.push_back(ActuatorProtocol::FileBegin);
-    header.push_back(static_cast<char>(name.size()));
-    header += name;
-    uint8_t sz[4];
-    std::memcpy(sz, &size, 4);
-    header.append(reinterpret_cast<char*>(sz), 4);
-    if (!m_serial.writeString(header)) {
-        setError(m_serial.lastError());
+    bool ok = false;
+    if (m_dev.serialOpen()) {
+        std::string header;
+        header.push_back(ActuatorProtocol::FileBegin);
+        header.push_back(static_cast<char>(name.size()));
+        header += name;
+        uint8_t sz[4];
+        std::memcpy(sz, &size, 4);
+        header.append(reinterpret_cast<char*>(sz), 4);
+        if (m_dev.writeString(header)) {
+            char ack[64]{};
+            int n = m_dev.readAvailable(ack, 63, 800);
+            if (std::string(ack, n > 0 ? n : 0).find("ACK") != std::string::npos) {
+                size_t off = 0;
+                bool wrote = true;
+                while (off < data.size()) {
+                    size_t chunk = std::min<size_t>(64, data.size() - off);
+                    if (!m_dev.writeBytes(data.data() + off, chunk)) { wrote = false; break; }
+                    off += chunk;
+                }
+                char done[64]{};
+                n = m_dev.readAvailable(done, 63, 1500);
+                if (wrote && std::string(done, n > 0 ? n : 0).find("OK") != std::string::npos) {
+                    ok = true;
+                }
+            }
+        }
+    }
+    if (!ok && m_dev.wifiEnabled()) {
+        ok = m_dev.httpUploadPam(name, data.data(), data.size());
+    }
+    if (!ok) {
+        setError(m_dev.lastError().empty() ? "Upload failed (serial/Wi-Fi)" : m_dev.lastError());
         return false;
     }
+    m_lastUploadedStem = std::filesystem::path(name).stem().string();
+    setStatus(fmt::format("Uploaded {} ({} bytes) to SD", name, size));
+    return true;
+}
 
-    char ack[64]{};
-    int n = m_serial.readAvailable(ack, 63, 800);
-    std::string ackStr(ack, n > 0 ? n : 0);
-    if (ackStr.find("ACK") == std::string::npos) {
-        setError("Arduino did not ACK file upload (is SD inserted?)");
-        return false;
+std::string PlaybackController::sanitizeLevelStem(int levelId, std::string const& levelName) {
+    std::string stem;
+    if (levelId > 0) stem = std::to_string(levelId);
+    else stem = "lvl";
+    stem.push_back('_');
+    for (char c : levelName) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_') {
+            stem.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        }
+        else if (c == ' ') stem.push_back('_');
+        if (stem.size() >= 18) break; // leave room for .pam on 8.3-ish SD names
     }
+    if (stem.size() < 3) stem += "macro";
+    return stem;
+}
 
-    // Chunked write
-    size_t off = 0;
-    while (off < data.size()) {
-        size_t chunk = std::min<size_t>(64, data.size() - off);
-        if (!m_serial.writeBytes(data.data() + off, chunk)) {
-            setError(m_serial.lastError());
+bool PlaybackController::tryAutoLoadMacroForLevel(int levelId, std::string const& levelName) {
+    auto dir = macrosDir();
+    auto stem = sanitizeLevelStem(levelId, levelName);
+    // Prefer exact stem matches, then id-only, then already-loaded
+    std::vector<std::filesystem::path> candidates = {
+        dir / (stem + ".pam"),
+        dir / (stem + ".xd"),
+        dir / (std::to_string(levelId) + ".pam"),
+        dir / (std::to_string(levelId) + ".xd"),
+    };
+    for (auto const& c : candidates) {
+        if (std::filesystem::exists(c)) {
+            // unlock then load (loadMacro takes lock)
+            return false; // signal caller to load outside
+        }
+    }
+    return false;
+}
+
+bool PlaybackController::uploadCurrentMacroForLevel(int levelId, std::string const& levelName) {
+    if (!m_hasMacro) {
+        // Try discover by level name without holding incorrect state
+        auto dir = macrosDir();
+        auto stem = sanitizeLevelStem(levelId, levelName);
+        std::filesystem::path found;
+        for (auto const& c : {
+            dir / (stem + ".pam"), dir / (stem + ".xd"),
+            dir / (std::to_string(levelId) + ".pam"), dir / (std::to_string(levelId) + ".xd")
+        }) {
+            if (std::filesystem::exists(c)) { found = c; break; }
+        }
+        if (found.empty()) {
+            setError("No macro for this level — drop files named <id>_<name>.xd/.pam in macros/");
             return false;
         }
-        off += chunk;
+        if (!loadMacro(found)) return false;
     }
+    auto stem = sanitizeLevelStem(levelId, levelName);
+    auto pamPath = macrosDir() / (stem + ".pam");
+    {
+        std::lock_guard lock(m_mutex);
+        if (!PamFormat::writeFile(m_macro, pamPath)) {
+            setError("Failed to write level PAM");
+            return false;
+        }
+    }
+    return uploadPamToDevice(pamPath);
+}
 
-    char done[64]{};
-    n = m_serial.readAvailable(done, 63, 1500);
-    std::string doneStr(done, n > 0 ? n : 0);
-    if (doneStr.find("OK") == std::string::npos) {
-        setError("Upload failed or timed out");
-        return false;
+bool PlaybackController::armAndStartDevice() {
+    configureTransportFromSettings();
+    if (!m_dev.serialOpen() && !m_dev.wifiEnabled()) {
+        if (!connectSerial()) return false;
     }
-    setStatus(fmt::format("Uploaded {} ({} bytes) to SD /macros/", name, size));
+    std::lock_guard lock(m_mutex);
+    sendMappingToDevice();
+    if (Mod::get()->getSettingValue<bool>("optical-sync")) {
+        m_dev.writeByte(ActuatorProtocol::ArmOptical);
+        m_opticalFlashUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+    }
+    m_dev.writeByte(ActuatorProtocol::StartArm);
+    if (m_dev.wifiEnabled()) m_dev.wifiStart();
+    m_enabled = true;
+    m_state = PlaybackState::Playing;
+    resetPlaybackCursor(m_pracStartFrame);
+    m_pressCount = 0;
+    setStatus("Device armed / started");
+    sendStatusUpdate(m_pracStartFrame);
     return true;
+}
+
+bool PlaybackController::stopDevice() {
+    std::lock_guard lock(m_mutex);
+    for (uint8_t ch = 0; ch < 3; ++ch) if (m_actuatorDown[ch]) sendPress(ch, false);
+    m_dev.writeByte(ActuatorProtocol::KillStop);
+    if (m_dev.wifiEnabled()) m_dev.wifiStop();
+    m_state = m_hasMacro ? PlaybackState::Ready : PlaybackState::Idle;
+    setStatus("Device stopped");
+    sendStatusUpdate(m_lastFrame);
+    return true;
+}
+
+void PlaybackController::onLevelEnter(int levelId, std::string const& levelName) {
+    m_levelId = levelId;
+    m_levelName = levelName;
+    if (!autoStartEnabled()) return;
+
+    configureTransportFromSettings();
+    if (!m_dev.serialOpen() && Mod::get()->getSettingValue<bool>("auto-connect")) {
+        connectSerial();
+    }
+    if (!uploadCurrentMacroForLevel(levelId, levelName)) {
+        log::warn("[PekoActuator] auto-upload skipped: {}", m_error);
+    }
+    armAndStartDevice();
+}
+
+void PlaybackController::onPlayerDeath() {
+    if (!autoStartEnabled()) return;
+    stopDevice();
+}
+
+void PlaybackController::onLevelExit() {
+    stopDevice();
+    std::lock_guard lock(m_mutex);
+    m_enabled = false;
 }
 
 } // namespace peko
