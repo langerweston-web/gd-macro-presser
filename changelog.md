@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.0
+
+- **Control website PWA** in `web/` (Wi-Fi HTTP/WebSocket + Web Bluetooth, macro convert/upload, practice/sync/map, Wi-Fi setup)
+- GitHub Pages workflow; device serves the same UI from SD `/www` with CORS JSON API
+- Docs: simple phone/PC setup; iOS uses device HTTP page (no Web Bluetooth)
+
 ## v2.2.0
 
 - **Unified L-bridge print**: one `unified_body.stl` merges 120×120 box + arm + 3× #412 clamps (19.05 mm pitch, cable trunk, foam pockets)

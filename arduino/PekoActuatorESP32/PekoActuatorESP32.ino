@@ -17,12 +17,15 @@
  *
  * Web UI: SoftAP "PekoActuator" / pass "pekopeko"  →  http://192.168.4.1
  *         or STA if /wifi.cfg on SD contains ssid/pass (mDNS pekopresser.local).
- * UDP sync port 42150 (PKS1 packets). BLE GATT write fallback (see README).
+ *         Serves polished PWA from SD /www (copy from web/dist or data/www).
+ *         JSON API + CORS + WebSocket status on :81. UDP 42150. BLE GATT sync.
  */
 
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <WiFiClient.h>
+#include <WiFiServer.h>
 #include <WiFiUdp.h>
 #include <ESPmDNS.h>
 #include <SPI.h>
@@ -35,6 +38,7 @@
 #include <BLE2902.h>
 #include <string.h>
 #include <math.h>
+#include "mbedtls/sha1.h"
 #include "PekoSync.h"
 
 // #define ENABLE_SERVO 1
@@ -53,6 +57,9 @@ static const uint8_t NUM_CH = 3;
 U8G2_SSD1306_128X64_NONAME_1_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 WebServer server(80);
 WiFiUDP g_udp;
+WiFiServer g_wsServer(81);
+WiFiClient g_wsClient;
+bool g_wsActive = false;
 
 // Wireless sync
 uint8_t g_syncMode = SYNC_BOTH; // Wireless / Light / Both
@@ -1022,25 +1029,84 @@ setInterval(refresh,2000); refresh();
 </script></body></html>
 )HTML";
 
-void handleRoot() { server.send_P(200, "text/html", PAGE_HTML); }
+void sendCors() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS,DELETE");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+}
 
-void handleStatus() {
+void handleOptions() {
+  sendCors();
+  server.send(204);
+}
+
+String contentTypeFor(const String& path) {
+  if (path.endsWith(".html")) return "text/html";
+  if (path.endsWith(".js")) return "application/javascript";
+  if (path.endsWith(".css")) return "text/css";
+  if (path.endsWith(".json") || path.endsWith(".webmanifest")) return "application/json";
+  if (path.endsWith(".png")) return "image/png";
+  if (path.endsWith(".svg")) return "image/svg+xml";
+  if (path.endsWith(".ico")) return "image/x-icon";
+  if (path.endsWith(".map")) return "application/json";
+  return "text/plain";
+}
+
+bool serveWwwFile(String path) {
+  if (!g_sdOk) return false;
+  if (path == "/" || path == "") path = "/index.html";
+  if (!path.startsWith("/")) path = "/" + path;
+  // map URL path → /www/...
+  String full = "/www" + path;
+  if (!SD.exists(full)) {
+    // SPA fallback
+    if (!path.endsWith(".html") && path.indexOf('.') < 0) full = "/www/index.html";
+    if (!SD.exists(full)) return false;
+  }
+  File f = SD.open(full, FILE_READ);
+  if (!f) return false;
+  sendCors();
+  server.streamFile(f, contentTypeFor(full));
+  f.close();
+  return true;
+}
+
+void handleRoot() {
+  if (serveWwwFile("/")) return;
+  sendCors();
+  server.send_P(200, "text/html", PAGE_HTML);
+}
+
+void handleStatic() {
+  if (serveWwwFile(server.uri())) return;
+  sendCors();
+  server.send(404, "text/plain", "not found");
+}
+
+String statusJson() {
   String json = "{";
   json += "\"macro\":\"" + String(g_localMacro) + "\",";
   json += "\"playing\":" + String(g_playMode != MODE_IDLE ? "true" : "false") + ",";
   json += "\"paused\":" + String(g_soloPaused ? "true" : "false") + ",";
+  json += "\"armed\":" + String((g_playMode != MODE_IDLE && !g_soloPaused) ? "true" : "false") + ",";
   json += "\"attempts\":" + String(g_attempts) + ",";
   json += "\"best\":" + String(g_bestPercent) + ",";
+  json += "\"lastPercent\":" + String(g_lastPercent) + ",";
   json += "\"presses\":[" + String(g_chPresses[0]) + "," + String(g_chPresses[1]) + "," + String(g_chPresses[2]) + "],";
   json += "\"pracStart\":" + String(g_pracStartPct) + ",";
   json += "\"pracEnd\":" + String(g_pracEndPct) + ",";
   json += "\"slowMo\":" + String(g_slowMo, 2) + ",";
   json += "\"preset\":" + String(g_preset) + ",";
+  json += "\"mapBtn\":[" + String(g_mapBtn[0]) + "," + String(g_mapBtn[1]) + "," + String(g_mapBtn[2]) + "],";
+  json += "\"mapP2\":[" + String(g_mapP2[0]) + "," + String(g_mapP2[1]) + "," + String(g_mapP2[2]) + "],";
+  json += "\"latency\":[" + String(g_latencyMs[0]) + "," + String(g_latencyMs[1]) + "," + String(g_latencyMs[2]) + "],";
   json += "\"optical\":" + String(g_opticalEnabled ? "true" : "false") + ",";
   json += "\"waitingFlash\":" + String(g_waitingFlash ? "true" : "false") + ",";
   json += "\"syncMode\":" + String(g_syncMode) + ",";
   json += "\"wirelessLatencyMs\":" + String(g_wirelessLatencyMs) + ",";
   json += "\"ble\":" + String(g_bleConnected ? "true" : "false") + ",";
+  json += "\"mdns\":\"pekopresser.local\",";
+  json += "\"wifiMode\":\"" + String(WiFi.getMode()==WIFI_AP ? "AP" : "STA") + "\",";
   json += "\"ip\":\"" + (WiFi.getMode()==WIFI_AP ? WiFi.softAPIP().toString() : WiFi.localIP().toString()) + "\",";
   json += "\"files\":[";
   for (uint8_t i = 0; i < g_fileCount; i++) {
@@ -1048,26 +1114,74 @@ void handleStatus() {
     json += "\"" + String(g_files[i]) + "\"";
   }
   json += "]}";
-  server.send(200, "application/json", json);
+  return json;
 }
 
-void handleApiStart() { startStandalone(); server.send(200, "text/plain", "OK"); }
-void handleApiStop() { closeMacro(); server.send(200, "text/plain", "OK"); }
-void handleApiPause() { g_soloPaused = true; releaseAll(); server.send(200, "text/plain", "OK"); }
-void handleApiResume() { g_soloPaused = false; if (g_playMode==MODE_STANDALONE) g_startMicros = micros(); server.send(200, "text/plain", "OK"); }
+void handleStatus() {
+  sendCors();
+  server.send(200, "application/json", statusJson());
+}
+
+void handleApiStart() { startStandalone(); sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }
+void handleApiArm() {
+  // Arm = load current macro + wait for wireless/light start without firing clock yet
+  if (g_localMacro[0]) {
+    char name[21]; strncpy(name, g_localMacro, 20); name[20]=0;
+    openLocalMacro(name);
+    g_playMode = MODE_STANDALONE;
+    g_soloPaused = true;
+    g_waitingFlash = false;
+  }
+  sendCors(); server.send(200, "application/json", "{\"ok\":true}");
+}
+void handleApiStop() { closeMacro(); sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }
+void handleApiPause() { g_soloPaused = true; releaseAll(); sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }
+void handleApiResume() { g_soloPaused = false; if (g_playMode==MODE_STANDALONE) g_startMicros = micros(); sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }
+
+void handleApiDelete() {
+  sendCors();
+  if (!server.hasArg("name")) { server.send(400, "application/json", "{\"ok\":false}"); return; }
+  String name = server.arg("name");
+  String path = "/macros/" + name;
+  if (g_sdOk && SD.exists(path)) SD.remove(path);
+  if (String(g_localMacro) == name) { g_localMacro[0] = 0; closeMacro(); }
+  refreshFileList();
+  g_dirty = true;
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+void handleApiWifi() {
+  sendCors();
+  if (!g_sdOk) { server.send(500, "application/json", "{\"ok\":false,\"err\":\"no sd\"}"); return; }
+  String ssid = server.hasArg("ssid") ? server.arg("ssid") : "";
+  String pass = server.hasArg("pass") ? server.arg("pass") : "";
+  if (!ssid.length()) { server.send(400, "application/json", "{\"ok\":false}"); return; }
+  if (SD.exists("/wifi.cfg")) SD.remove("/wifi.cfg");
+  File f = SD.open("/wifi.cfg", FILE_WRITE);
+  if (!f) { server.send(500, "application/json", "{\"ok\":false}"); return; }
+  f.println(ssid);
+  f.println(pass);
+  f.close();
+  server.send(200, "application/json", "{\"ok\":true,\"reboot\":\"reconnect on next boot or STA join\"}");
+  // Try joining now
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+}
 
 void handleApiPress() {
+  sendCors();
   int ch = server.hasArg("ch") ? server.arg("ch").toInt() : 0;
   int down = server.hasArg("down") ? server.arg("down").toInt() : 1;
-  if (ch < 0 || ch >= NUM_CH) { server.send(400, "text/plain", "ch"); return; }
+  if (ch < 0 || ch >= NUM_CH) { server.send(400, "application/json", "{\"ok\":false}"); return; }
   applyCh((uint8_t)ch, down != 0);
   if (down) { g_pressCount++; g_chPresses[ch]++; }
   g_dirty = true;
-  server.send(200, "text/plain", "OK");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 
 void handleUploadRaw() {
-  if (!g_sdOk) { server.send(500, "text/plain", "no sd"); return; }
+  sendCors();
+  if (!g_sdOk) { server.send(500, "application/json", "{\"ok\":false}"); return; }
   String name = server.hasArg("name") ? server.arg("name") : "upload.pam";
   if (!name.endsWith(".pam") && !name.endsWith(".PAM")) name += ".pam";
   if (name.length() > 24) name = name.substring(0, 20) + ".pam";
@@ -1108,14 +1222,16 @@ void handleUploadRaw() {
 }
 
 void handleApiLoad() {
-  if (!server.hasArg("name")) { server.send(400, "text/plain", "name"); return; }
+  sendCors();
+  if (!server.hasArg("name")) { server.send(400, "application/json", "{\"ok\":false}"); return; }
   String name = server.arg("name");
-  if (openLocalMacro(name.c_str())) server.send(200, "text/plain", "OK");
-  else server.send(500, "text/plain", "fail");
+  if (openLocalMacro(name.c_str())) server.send(200, "application/json", "{\"ok\":true}");
+  else server.send(500, "application/json", "{\"ok\":false}");
   g_dirty = true;
 }
 
 void handleApiSettings() {
+  sendCors();
   if (server.hasArg("start")) g_pracStartPct = constrain(server.arg("start").toInt(), 0, 99);
   if (server.hasArg("end")) g_pracEndPct = constrain(server.arg("end").toInt(), 1, 100);
   if (server.hasArg("slow")) g_slowMo = constrain(server.arg("slow").toInt(), 10, 200) / 100.0f;
@@ -1123,9 +1239,12 @@ void handleApiSettings() {
   if (server.hasArg("optical")) g_opticalEnabled = server.arg("optical") == "1";
   if (server.hasArg("syncMode")) g_syncMode = constrain(server.arg("syncMode").toInt(), 0, 2);
   if (server.hasArg("wlat")) g_wirelessLatencyMs = constrain(server.arg("wlat").toInt(), -200, 200);
+  if (server.hasArg("lat0")) g_latencyMs[0] = constrain(server.arg("lat0").toInt(), 0, 250);
+  if (server.hasArg("lat1")) g_latencyMs[1] = constrain(server.arg("lat1").toInt(), 0, 250);
+  if (server.hasArg("lat2")) g_latencyMs[2] = constrain(server.arg("lat2").toInt(), 0, 250);
   saveConfig();
   g_dirty = true;
-  server.send(200, "text/plain", "OK");
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 
 File g_uploadFile;
@@ -1177,15 +1296,95 @@ void setupWifi() {
   server.on("/", handleRoot);
   server.on("/api/status", handleStatus);
   server.on("/api/start", handleApiStart);
+  server.on("/api/arm", handleApiArm);
   server.on("/api/stop", handleApiStop);
   server.on("/api/pause", handleApiPause);
   server.on("/api/resume", handleApiResume);
   server.on("/api/press", handleApiPress);
   server.on("/api/load", handleApiLoad);
+  server.on("/api/delete", handleApiDelete);
+  server.on("/api/wifi", handleApiWifi);
   server.on("/api/settings", handleApiSettings);
-  server.on("/api/upload", HTTP_POST, []() { server.send(200, "text/plain", "OK"); }, handleUpload);
+  server.on("/api/upload", HTTP_POST, []() { sendCors(); server.send(200, "application/json", "{\"ok\":true}"); }, handleUpload);
   server.on("/api/upload_raw", HTTP_POST, handleUploadRaw);
+  // CORS preflight
+  server.on("/api/status", HTTP_OPTIONS, handleOptions);
+  server.on("/api/settings", HTTP_OPTIONS, handleOptions);
+  server.on("/api/upload_raw", HTTP_OPTIONS, handleOptions);
+  // Static PWA assets from SD /www
+  server.onNotFound(handleStatic);
   server.begin();
+  g_wsServer.begin();
+}
+
+// Minimal WebSocket (text frames) for live status on port 81
+static void wsSendText(WiFiClient& c, const String& msg) {
+  size_t n = msg.length();
+  if (n < 126) {
+    uint8_t hdr[2] = { 0x81, (uint8_t)n };
+    c.write(hdr, 2);
+  } else {
+    uint8_t hdr[4] = { 0x81, 126, (uint8_t)((n >> 8) & 0xff), (uint8_t)(n & 0xff) };
+    c.write(hdr, 4);
+  }
+  c.print(msg);
+}
+
+void serviceWebSocket() {
+  if (!g_wsActive) {
+    WiFiClient c = g_wsServer.available();
+    if (!c) return;
+    // Read HTTP upgrade request
+    String req;
+    unsigned long t0 = millis();
+    while (c.connected() && millis() - t0 < 2000) {
+      while (c.available()) {
+        char ch = c.read();
+        req += ch;
+        if (req.endsWith("\r\n\r\n")) break;
+      }
+      if (req.endsWith("\r\n\r\n")) break;
+      delay(1);
+    }
+    int idx = req.indexOf("Sec-WebSocket-Key:");
+    if (idx < 0) { c.stop(); return; }
+    int end = req.indexOf("\r\n", idx);
+    String key = req.substring(idx + 18, end); key.trim();
+    // Compute Sec-WebSocket-Accept = base64(sha1(key + GUID))
+    const char* guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    String src = key + guid;
+    unsigned char sha[20];
+    mbedtls_sha1((const unsigned char*)src.c_str(), src.length(), sha);
+    // base64 encode 20 bytes
+    static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    String accept;
+    int i = 0;
+    for (; i + 2 < 20; i += 3) {
+      accept += b64[(sha[i] >> 2) & 63];
+      accept += b64[((sha[i] & 3) << 4) | (sha[i+1] >> 4)];
+      accept += b64[((sha[i+1] & 15) << 2) | (sha[i+2] >> 6)];
+      accept += b64[sha[i+2] & 63];
+    }
+    // 20 = 6*3 + 2 remainder
+    accept += b64[(sha[18] >> 2) & 63];
+    accept += b64[((sha[18] & 3) << 4) | (sha[19] >> 4)];
+    accept += b64[((sha[19] & 15) << 2)];
+    accept += '=';
+    c.print("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n");
+    c.print("Sec-WebSocket-Accept: "); c.print(accept); c.print("\r\n\r\n");
+    g_wsClient = c;
+    g_wsActive = true;
+    wsSendText(g_wsClient, statusJson());
+    return;
+  }
+  if (!g_wsClient.connected()) { g_wsActive = false; g_wsClient.stop(); return; }
+  // Drop incoming frames (client pings / close)
+  while (g_wsClient.available()) (void)g_wsClient.read();
+  static unsigned long lastWs = 0;
+  if (millis() - lastWs > 1000) {
+    lastWs = millis();
+    wsSendText(g_wsClient, statusJson());
+  }
 }
 
 void setup() {
@@ -1207,6 +1406,7 @@ void setup() {
   g_sdOk = SD.begin(PIN_SD_CS);
   if (g_sdOk) {
     SD.mkdir("/macros");
+    SD.mkdir("/www");
     loadConfig();
     loadStats();
     refreshFileList();
@@ -1220,6 +1420,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  serviceWebSocket();
   handleUdpSync();
   handleSerial();
   handleButtons();

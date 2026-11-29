@@ -2,7 +2,9 @@
 
 Geode mod for **Geometry Dash 2.2091** (Geode **v6.1.0**, Windows) that loads **Pekobot** / xdBot / GDR macros and drives a **3-channel physical solenoid presser** over **USB serial** and/or **ESP32 Wi-Fi**. Macros also live on **microSD** for standalone playback (OLED menu + phone web UI).
 
-**Wireless attempt sync (v2.1):** on every level start, respawn, and practice-checkpoint respawn the mod sends a low-latency **UDP START** (port **42150**, host configurable / `pekopresser.local` / broadcast discover). **STOP** on death, exit, and pause; **RESUME** on unpause. ESP32 ACKs; the mod shows a small **UDP OK / latency** HUD. **BLE** is a documented fallback via `tools/ble_bridge.py` (not in-process WinRT).
+**Wireless attempt sync:** UDP **START** on level start / every respawn / practice checkpoints (port **42150**, `pekopresser.local`); **STOP** / **RESUME** on death, exit, pause. **BLE** via the control website (or `tools/ble_bridge.py`).
+
+**Control website (PWA):** folder `web/` — phone/PC UI over Wi-Fi or Bluetooth. Pages URL: **https://langerweston-web.github.io/gd-macro-presser/** (enable Pages → GitHub Actions). Same site on the ESP32 from SD **`/www`**.
 
 Inputs are **not** injected into the game.
 
@@ -15,7 +17,20 @@ Inputs are **not** injected into the game.
 1. Install [Geode](https://geode-sdk.org/install).
 2. Get `cursor.peko-actuator.geode` from CI artifact **`peko-actuator-windows`**.
 3. Flash **ESP32** firmware (`arduino/PekoActuatorESP32`) — primary. Uno lite: `arduino/PekoActuator`.
-4. Pause in a level → **Peko Actuator** panel.
+4. Copy `arduino/PekoActuatorESP32/data/www/` onto the SD card as **`/www`** (control website on the device).
+5. Pause in a level → **Peko Actuator** panel — **or** open the phone/web app (below).
+
+### Phone / website control (easy)
+
+1. Put the ESP32 on your Wi-Fi (`wifi.cfg` or SoftAP `PekoActuator` / `pekopeko`).
+2. On your phone or PC open **`http://pekopresser.local/`** (or `http://192.168.4.1/`).  
+   Prefer this for Wi-Fi control (works on iPhone too).
+3. Optional: install the **GitHub Pages** PWA —  
+   **https://langerweston-web.github.io/gd-macro-presser/**  
+   Use **Bluetooth** from that HTTPS page (Chrome/Android), or open the device HTTP page for full Wi-Fi features.
+4. Browser menu → **Add to Home Screen** / **Install** for an app icon.
+
+Enable Pages once: GitHub repo **Settings → Pages → Source: GitHub Actions**.
 
 ## What the mod tells the device
 

@@ -19,3 +19,8 @@ Thumbs.db
 macros/
 *.geode
 !logo.png
+
+# Web
+web/node_modules/
+web/dist/
+*.log

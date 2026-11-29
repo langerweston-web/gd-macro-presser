@@ -105,8 +105,13 @@ You will put the project software onto the ESP32.
 7. Click **Upload**. Wait until it says Done.
 8. Open **Serial Monitor** at **115200** baud. You should see `ACK3`.
 
-**Phone Wi-Fi check (optional):**  
-The device makes a Wi-Fi network named **PekoActuator**, password **pekopeko**. Join it and open [http://192.168.4.1](http://192.168.4.1) in a browser.
+**Phone / website control (recommended):**  
+1. Copy the folder `arduino/PekoActuatorESP32/data/www/` onto the SD card as **`/www`**.  
+2. SoftAP: join Wi-Fi **PekoActuator** / password **pekopeko**, open [http://192.168.4.1](http://192.168.4.1).  
+3. Or home Wi-Fi: open [http://pekopresser.local/](http://pekopresser.local/).  
+4. Tap **Connect Wi-Fi**, upload a macro, hit **Start**.  
+5. On a phone: browser menu → **Add to Home Screen** (installable app).  
+6. Online copy (GitHub Pages): `https://langerweston-web.github.io/gd-macro-presser/` — enable **Settings → Pages → GitHub Actions** on the GitHub repo. From that HTTPS site use **Bluetooth** (Chrome/Android); for Wi-Fi on iPhone always use the device `http://` page.
 
 **Same Wi-Fi as your PC (recommended for UDP sync):**  
 Create a text file on the SD card named `wifi.cfg` with two lines — your router SSID, then the password. Reboot the ESP32. It should join that network. From the PC you can then use hostname **`pekopresser.local`** (mDNS) or the IP shown on the web UI / OLED.
