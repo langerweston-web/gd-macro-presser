@@ -100,6 +100,9 @@ private:
     void resetPlaybackCursor(uint64_t frame);
     void dispatchDueEvents(uint64_t frame);
     bool sendPress(uint8_t channel, bool down);
+    bool sendSchedPress(uint8_t channel, bool down, uint32_t frame, uint32_t targetDeviceUs32);
+    int fixedBufferMs() const;
+    bool useSchedBuffer() const;
     void sendMacroName();
     void sendStatusUpdate(uint64_t frame);
     void sendMappingToDevice();

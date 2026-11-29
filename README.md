@@ -121,10 +121,11 @@ What v2.4 does to get as close as possible:
 | **Per-solenoid lead (µs)** | Each channel fires early by its lead time (SD `/peko.cfg` CFG5, web UI, OLED Latency page, API `lead0/1/2`) |
 | **Auto-calib** | `/api/calib?ch=&n=&mode=optical\|echo` — fires N times, measures delay via light sensor or mod **InputEcho**, sets lead = mean, reports mean/σ on web + OLED |
 | **Clock sync** | NTP-style **TimeSync** UDP exchange; optional **FrameBeacon** drift nudge mid-attempt |
+| **Fixed buffer (v2.6)** | Default **10 ms** (0–50): mod sends **SchedPress** early with a clock-synced device target; ESP32 queues and fires at **target−lead**. Late arrivals counted on Stats/web. Match mod `fixed-buffer-ms` ↔ OLED Sync ↔ web Timing. |
 | **Kick-and-hold** | Full PWM for `kickMs`, then lower `holdDuty`; optional `releaseLeadUs` |
 | **Mod accuracy log** | Compares send frame vs macro frame → exact / ±1 / ±2 report (software scheduling; physical still limited by the coil) |
 
-**Honest expectation after calib + kick-hold + clock sync:** most presses land within **±1 frame** at 240 TPS when the coil is warm and lead times are measured on that machine; treat **exact-frame** rates as a bonus, not a guarantee.
+**Honest expectation after calib + kick-hold + clock sync + 10 ms buffer:** most presses land within **±1 frame** at 240 TPS when the coil is warm and lead times are measured on that machine; treat **exact-frame** rates as a bonus, not a guarantee.
 
 ---
 
@@ -141,8 +142,9 @@ Put the ESP32 on the **same Wi-Fi** as the PC (SD `/wifi.cfg` with `ssid` / `pas
 | **TIMESYNC** | NTP-style t1→t2/t3 exchange (µs32 fields) for clock offset / RTT |
 | **INPUTECHO** | Mod reports GD-registered input (calib / accuracy) |
 | **FRAMEBEACON** | Periodic frame/time during an attempt for drift correction |
+| **SCHEDPRESS** | Live press with absolute device target µs32 (fixed-buffer path) |
 
-**Mod settings:** Wireless sync, sync host/port, latency compensation, **clock sync**, **frame beacons**, **input echo**, **frame accuracy log**. Pause panel **UDP** button runs discovery. HUD shows sync RTT when clock-synced.
+**Mod settings:** Wireless sync, sync host/port, latency compensation, **clock sync**, **fixed-buffer-ms** (default 10), **frame beacons**, **input echo**, **frame accuracy log**. Pause panel **UDP** button runs discovery. HUD shows sync RTT when clock-synced.
 
 **Device sync mode** (web UI + OLED Practice page): **Wireless** | **Light** | **Both** (UDP/BLE starts the clock; light sensor can fine-correct within ~400 ms). Existing optical path still works in Light/Both.
 
@@ -251,18 +253,21 @@ Level auto-upload names: `<levelId>_<sanitizedName>.pam` on the SD `/macros/` fo
 
 STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh` (binary STLs).
 
-**Everything fits in one square body** — no protruding arm. Three #412 solenoids sit inside; each plunger pushes a pivoting **finger lever** that exits the front/floor and taps a key at **19.05 mm** pitch.
+**Everything fits in one square body** — no protruding arm. Three #412 solenoids sit on **swappable inserts** inside; each plunger pushes a pivoting **finger lever** that exits the front/floor and taps a key at **19.05 mm** pitch. Felt/rubber **pad pockets** on every lever/plunger end stop (top & bottom) cut click noise.
 
 | STL | Role |
 | --- | --- |
-| `square_body` | **One-piece** ≈ **120 × 120 × 53 mm** — cradles, axle rail, PCB mounts, finger slots |
+| `square_body` | **One-piece** ≈ **120 × 120 × 53 mm** — generic solenoid bays, axle rail, pad pockets, PCB mounts |
 | `enclosure_lid` | 120×120 lid (OLED window + 3 buttons) |
-| `finger_lever` ×3 | Pivot levers; Ø5 tip stub for quiet tips |
+| `finger_lever` ×3 | Pivot levers; Ø5 tip stub + pad pockets |
+| `solenoid_insert_412` ×3 | #412 mount insert (bay 2×2 M3 pattern — swap insert to change actuators) |
 | `height_shim_2mm` / `_4mm` | Optional foot shims |
 | `quiet_plunger_tip` ×3 | Foam/rubber pad pocket |
 | `key_saddle_*` ×3 | Strike targets on keycaps |
 | `damping_pad` ×3 | Optional foam |
 | `sensor_holder` (+ suction ring) | Screen optical sensor |
+
+**Buy:** adhesive felt/rubber dots **~6–8 mm** (≥24 for one kit).
 
 **Lever math:** \(L_\mathrm{in}=18\,\mathrm{mm}\), \(L_\mathrm{out}=22\,\mathrm{mm}\), ratio ≈ **1.22** → ~3.2 mm plunger → ~3.9 mm tip (stops ≈ 3.5–4 mm). Extra latency ≈ **2–4 ms** (lever mass); **v2.4+ lead calib** absorbs it.
 
@@ -276,7 +281,7 @@ Print `square_body` floor-down (no arm supports). Levers: 40%+ infill. See `cad/
 
 ## Serial protocol (host → device)
 
-`H` handshake → `ACK3` · `P/R/T` + ch · `C` preset · `L` ch latency · `Q` practice · `G` progress% · `Y` optical · `Z` arm flash · `W` start · `K` stop · `F` PAM upload · `U` status sync
+`H` handshake → `ACK3` · `P/R/T` + ch · `E` scheduled press (flags + target µs32 + frame) · `C` preset · `L` ch latency · `Q` practice · `G` progress% · `Y` optical · `Z` arm flash · `W` start · `K` stop · `F` PAM upload · `U` status sync
 
 ---
 

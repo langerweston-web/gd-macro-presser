@@ -29,6 +29,7 @@ extern uint8_t g_pracStartPct, g_pracEndPct, g_bestPercent, g_lastPercent;
 extern uint8_t g_mapBtn[], g_mapP2[];
 extern uint16_t g_latencyMs[], g_opticalThreshold;
 extern int16_t g_wirelessLatencyMs;
+extern uint16_t g_fixedBufferMs;
 extern uint32_t g_hostFrame, g_pressCount, g_chPresses[], g_attempts;
 extern uint32_t g_macroCount, g_releaseLeadUs;
 extern float g_macroFps, g_slowMo;
@@ -375,31 +376,25 @@ static void actPlay() {
 // -------- Sync --------
 static void drawSync() {
   drawTitle(g_editing ? "Edit value" : "Sync");
-  char line[36];
   const char* mode =
     g_syncMode == 0 ? "Wireless" : g_syncMode == 1 ? "Light" : "Both";
-  snprintf(line, sizeof(line), "Mode: %s", mode);
-  const char* items[5];
-  char b0[36], b1[36], b2[36], b3[36], b4[36];
+  const char* items[6];
+  char b0[36], b1[36], b2[36], b3[36], b4[36], b5[36];
   snprintf(b0, sizeof(b0), "Mode: %s", mode);
   snprintf(b1, sizeof(b1), "Optical: %s", g_opticalEnabled ? "ON" : "OFF");
   snprintf(b2, sizeof(b2), "Thr: %u", (unsigned)g_opticalThreshold);
   snprintf(b3, sizeof(b3), "Wlat: %d ms", (int)g_wirelessLatencyMs);
-  snprintf(b4, sizeof(b4), "CLK %s RTT%.1f",
+  snprintf(b4, sizeof(b4), "Buf: %u ms%s", (unsigned)g_fixedBufferMs,
+           g_fixedBufferMs ? "" : " OFF");
+  snprintf(b5, sizeof(b5), "CLK %s RTT%.1f",
            g_sched.clockSynced ? "OK" : "--", g_sched.clockRttUs / 1000.f);
-  items[0] = b0; items[1] = b1; items[2] = b2; items[3] = b3; items[4] = b4;
-  clampSel(5);
-  for (uint8_t i = 0; i < 5; i++) drawListRow(i, i == g_sel, items[i]);
-  // Live sensor bar
-  int adc = analogRead(36);
-  float frac = adc / 4095.f;
-  u8g2.setCursor(0, 62);
-  u8g2.print(F("Light"));
-  drawBar(32, 55, 90, 8, frac);
-  if (g_editing && g_sel == 2) {
-    // threshold marker
-    int x = 32 + (int)((90 - 2) * (g_opticalThreshold / 4095.f));
-    u8g2.drawVLine(x, 54, 10);
+  items[0] = b0; items[1] = b1; items[2] = b2;
+  items[3] = b3; items[4] = b4; items[5] = b5;
+  clampSel(6);
+  for (uint8_t i = 0; i < VIS_ROWS; i++) {
+    int idx = g_scroll + i;
+    if (idx >= 6) break;
+    drawListRow(i, idx == g_sel, items[idx]);
   }
 }
 
@@ -421,12 +416,17 @@ static void nudgeSync(int dir) {
     if (v < -200) v = -200;
     if (v > 200) v = 200;
     g_wirelessLatencyMs = (int16_t)v;
+  } else if (g_sel == 4) {
+    int v = (int)g_fixedBufferMs + dir * (g_editing ? 1 : 5);
+    if (v < 0) v = 0;
+    if (v > 50) v = 50;
+    g_fixedBufferMs = (uint16_t)v;
   }
   notifyUi();
 }
 
 static void actSync() {
-  if (g_sel == 4) return; // status only
+  if (g_sel == 5) return; // status only
   if (g_sel == 1) { g_opticalEnabled = !g_opticalEnabled; notifyConfigChanged(); return; }
   if (g_sel == 0) { nudgeSync(1); return; }
   g_editing = !g_editing;
@@ -650,7 +650,8 @@ static void drawStats() {
     u8g2.print(F("No calib yet"));
   }
   u8g2.setCursor(0, 60);
-  u8g2.print(F("Accuracy=calib jitter"));
+  snprintf(line, sizeof(line), "Late %lu (buf)", (unsigned long)g_sched.lateCount);
+  u8g2.print(line);
 }
 
 // -------- Wi-Fi --------

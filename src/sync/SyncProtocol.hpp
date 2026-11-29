@@ -13,7 +13,7 @@ namespace peko {
 struct SyncPacket {
     char magic[4];          // 'P','K','S','1'
     uint8_t type;           // SyncType
-    uint8_t flags;          // bit0=hardStop, bit1=practiceCheckpoint; InputEcho: ch|(down<<7)
+    uint8_t flags;          // bit0=hardStop, bit1=practiceCheckpoint; InputEcho/SchedPress: ch|(down<<7)
     uint16_t seq;
     uint32_t attempt;       // TimeSync ACK: t2_us32
     uint32_t levelId;       // TimeSync ACK: t3_us32
@@ -21,7 +21,7 @@ struct SyncPacket {
     uint8_t startPct;       // 0–100
     uint8_t reserved;
     int16_t latencyCompMs;  // wireless latency compensation
-    uint32_t timestampMs;   // sender time — ms for START; µs32 for TimeSync/Echo/Beacon
+    uint32_t timestampMs;   // sender time — ms for START; µs32 for TimeSync/Echo/Beacon/SchedPress target
 };
 #pragma pack(pop)
 
@@ -37,6 +37,8 @@ enum class SyncType : uint8_t {
     TimeSync = 7,
     InputEcho = 8,
     FrameBeacon = 9,
+    /** Live press with absolute device target µs32 (timestampMs) — absorbs net jitter. */
+    SchedPress = 10,
 };
 
 enum class SyncMode : uint8_t {

@@ -95,6 +95,7 @@ function render() {
           Macro: <b>${s?.macro || '—'}</b><br>
           IP: <b>${s?.ip || '—'}</b> · Sync: <b>${['Wi-Fi', 'Light', 'Both'][s?.syncMode ?? 2] ?? '—'}</b><br>
           Presses: <b>${(s?.presses ?? [0, 0, 0]).join(' / ')}</b>
+          ${typeof s?.lateCount === 'number' ? `<br>Late SchedPress: <b>${s.lateCount}</b>` : ''}
         </p>
       </section>
     </div>
@@ -173,6 +174,9 @@ function render() {
         <input id="holdDuty" type="range" min="40" max="255" value="${s?.holdDuty ?? 140}" />
         <label>Release lead (µs) <b id="rlv">${s?.releaseLeadUs ?? 0}</b></label>
         <input id="releaseLeadUs" type="range" min="0" max="20000" step="100" value="${s?.releaseLeadUs ?? 0}" />
+        <label>Fixed timing buffer (ms) <b id="fbv">${s?.fixedBufferMs ?? 10}</b></label>
+        <input id="fixedBuffer" type="range" min="0" max="50" step="1" value="${s?.fixedBufferMs ?? 10}" />
+        <p class="hint">Default 10 ms — mod sends each live press early; device fires at target−lead. 0 = off. Match the Geode <code>fixed-buffer-ms</code> setting.</p>
         <div class="map-grid" style="margin-top:10px">
           ${[0, 1, 2]
             .map((ch) => {
@@ -271,6 +275,7 @@ function wire() {
   bindRange('kickMs', 'kmv', (n) => String(n));
   bindRange('holdDuty', 'hdv', (n) => String(n));
   bindRange('releaseLeadUs', 'rlv', (n) => String(n));
+  bindRange('fixedBuffer', 'fbv', (n) => String(n));
   for (const ch of [0, 1, 2]) {
     bindRange(`lead${ch}`, `luv${ch}`, (n) => String(n));
     document.getElementById(`btn-calib${ch}`)?.addEventListener('click', () => runCalib(ch));
@@ -461,6 +466,7 @@ async function saveSettings() {
       kickMs: val('kickMs'),
       holdDuty: val('holdDuty'),
       releaseLeadUs: val('releaseLeadUs'),
+      fixedBuffer: val('fixedBuffer'),
       lead0: val('lead0'),
       lead1: val('lead1'),
       lead2: val('lead2'),

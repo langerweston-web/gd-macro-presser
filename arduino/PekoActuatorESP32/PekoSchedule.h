@@ -11,6 +11,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
+#include <stdint.h>
 #include <math.h>
 #include <string.h>
 
@@ -168,6 +169,48 @@ public:
   void setPaused(bool p) { paused = p; if (p) releaseAll(); }
 
   uint32_t fireCount = 0;
+  uint32_t lateCount = 0; // SchedPress/live events that arrived after target
+
+  // Live fixed-buffer queue (absolute esp_timer times) — absorbs network jitter
+  static constexpr uint32_t kLiveMax = 128;
+  PekoSchedEvent liveQ[kLiveMax];
+  uint32_t liveCount = 0;
+
+  /** Queue a live press for absolute device time (already lead-compensated). */
+  bool enqueueLiveAbsolute(int64_t dueAbs, uint8_t ch, bool down, uint32_t frame) {
+    int64_t now = esp_timer_get_time();
+    if (dueAbs <= now) {
+      lateCount++;
+      drive(ch, down);
+      return false; // late — fired immediately
+    }
+    if (lock) xSemaphoreTake(lock, portMAX_DELAY);
+    if (liveCount >= kLiveMax) {
+      // Drop oldest
+      for (uint32_t i = 1; i < liveCount; i++) liveQ[i - 1] = liveQ[i];
+      liveCount--;
+    }
+    // Insert sorted by dueUs
+    uint32_t i = liveCount;
+    while (i > 0 && liveQ[i - 1].dueUs > dueAbs) {
+      liveQ[i] = liveQ[i - 1];
+      i--;
+    }
+    liveQ[i].dueUs = dueAbs;
+    liveQ[i].ch = ch;
+    liveQ[i].down = down ? 1 : 0;
+    liveQ[i].frame = frame;
+    liveCount++;
+    running = true; // ensure task services live queue
+    if (lock) xSemaphoreGive(lock);
+    return true;
+  }
+
+  void clearLive() {
+    if (lock) xSemaphoreTake(lock, portMAX_DELAY);
+    liveCount = 0;
+    if (lock) xSemaphoreGive(lock);
+  }
 
   void drive(uint8_t ch, bool down) {
     if (ch >= kChannels) return;
@@ -321,32 +364,44 @@ public:
         vTaskDelay(pdMS_TO_TICKS(1));
         continue;
       }
-      if (!running || paused) {
+      if (paused) {
         vTaskDelay(pdMS_TO_TICKS(1));
         continue;
       }
-      int64_t now = esp_timer_get_time();
-      // Fire all due events (batch)
-      while (running && !paused && cursor < count) {
-        int64_t due = events[cursor].dueUs;
-        int64_t wait = due - esp_timer_get_time();
-        if (wait > 2000) {
-          // Sleep most of the wait, wake ~1.5 ms early for busy-wait
-          uint32_t ms = (uint32_t)((wait - 1500) / 1000);
-          if (ms > 20) ms = 20;
-          vTaskDelay(pdMS_TO_TICKS(ms > 0 ? ms : 1));
-          break;
-        }
-        if (wait > 0) {
-          // Busy-wait for sub-ms accuracy
-          while (esp_timer_get_time() < due) { /* spin */ }
-        }
+      // Keep servicing live SchedPress queue even if macro schedule finished
+      bool haveMacro = running && cursor < count;
+      bool haveLive = liveCount > 0;
+      if (!haveMacro && !haveLive) {
+        running = false;
+        vTaskDelay(pdMS_TO_TICKS(1));
+        continue;
+      }
+
+      int64_t dueMacro = haveMacro ? events[cursor].dueUs : INT64_MAX;
+      int64_t dueLive = haveLive ? liveQ[0].dueUs : INT64_MAX;
+      bool takeLive = dueLive <= dueMacro;
+      int64_t due = takeLive ? dueLive : dueMacro;
+      int64_t wait = due - esp_timer_get_time();
+      if (wait > 2000) {
+        uint32_t ms = (uint32_t)((wait - 1500) / 1000);
+        if (ms > 20) ms = 20;
+        vTaskDelay(pdMS_TO_TICKS(ms > 0 ? ms : 1));
+        serviceKickHold();
+        continue;
+      }
+      if (wait > 0) {
+        while (esp_timer_get_time() < due) { /* spin */ }
+      }
+      if (takeLive) {
+        if (lock) xSemaphoreTake(lock, portMAX_DELAY);
+        PekoSchedEvent ev = liveQ[0];
+        for (uint32_t i = 1; i < liveCount; i++) liveQ[i - 1] = liveQ[i];
+        if (liveCount) liveCount--;
+        if (lock) xSemaphoreGive(lock);
+        drive(ev.ch, ev.down != 0);
+      } else {
         PekoSchedEvent ev = events[cursor++];
         drive(ev.ch, ev.down != 0);
-      }
-      if (cursor >= count) {
-        running = false;
-        // Leave last holds; caller may releaseAll on stop
       }
       serviceKickHold();
       vTaskDelay(pdMS_TO_TICKS(0)); // yield

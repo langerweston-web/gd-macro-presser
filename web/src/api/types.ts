@@ -40,6 +40,8 @@ export type DeviceStatus = {
   waitingFlash: boolean;
   syncMode: number;
   wirelessLatencyMs: number;
+  fixedBufferMs?: number;
+  lateCount?: number;
   ble: boolean;
   bleAdv?: boolean;
   opticalThr?: number;

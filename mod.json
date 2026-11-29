@@ -7,7 +7,7 @@
 	"name": "Peko Actuator",
 	"version": "v2.6.0",
 	"developer": "Cursor Agent",
-	"description": "3-channel solenoid presser in a square finger-lever body; full OLED menu, µs scheduling, clock sync, frame-accuracy reporting.",
+	"description": "3-channel solenoid presser in a square finger-lever body; 10 ms fixed timing buffer, µs scheduling, clock sync, frame-accuracy reporting.",
 	"tags": ["gameplay", "utility", "offline"],
 	"dependencies": {
 		"geode.node-ids": ">=v1.21.0"
@@ -217,6 +217,14 @@
 			"description": "During PC-side playback, compare send frame vs macro frame and report exact / ±1 / ±2 counts. Honest note: solenoids still jitter a few ms (~±1 frame at 240 FPS).",
 			"type": "bool",
 			"default": true
+		},
+		"fixed-buffer-ms": {
+			"name": "Fixed timing buffer (ms)",
+			"description": "Send each live press this many ms early with a clock-synced device target (SchedPress). Device queues and fires at target−lead. Absorbs Wi-Fi jitter. 0=off (immediate P/R). Default 10. Match the OLED Sync / web Timing setting.",
+			"type": "int",
+			"default": 10,
+			"min": 0,
+			"max": 50
 		}
 	}
 }

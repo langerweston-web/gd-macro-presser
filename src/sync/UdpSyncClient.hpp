@@ -38,6 +38,8 @@ public:
     bool timeSync(int timeoutMs = 200);
     bool sendInputEcho(uint32_t frame, uint8_t channel, bool down);
     bool sendFrameBeacon(uint32_t frame);
+    /// Queue a press on the device at absolute device µs32 (timestampMs field).
+    bool sendSchedPress(uint32_t frame, uint8_t channel, bool down, uint32_t targetDeviceUs32);
 
     /// Poll for ACK/PING replies; updates latency estimate + TimeSync.
     void poll(int timeoutMs = 0);

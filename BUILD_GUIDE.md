@@ -53,7 +53,9 @@ You will:
 | microSD SPI module + microSD card (FAT32) | 1 | Stores macros |
 | TEMT6000 or LDR light sensor module | 1 | Sees the flash on screen |
 | Screw terminals, jumper wires, breadboard **or** the custom PCB | — | Connecting things |
-| Foam/rubber discs ~5 mm wide × 2 mm thick | 3 | Soft tips (quieter) |
+| Foam/rubber discs ~5 mm wide × 2 mm thick | 3 | Soft tips on lever stubs |
+| **Adhesive felt/rubber dots ~6–8 mm** | **≥24** | Quiet end stops (lever + plunger, top & bottom) — furniture-pad packs work |
+| M3 × 8–12 screws | ~12 | Lid + **3× solenoid inserts** into bay pattern |
 | M3 screws & nuts, rubber feet, double-sided tape | assorted | Holding plastic together |
 | Optional: 20 mm suction cup | 1 | Holds the light sensor on the monitor |
 
@@ -82,9 +84,10 @@ Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local lib
 
 | File | Qty | Notes |
 | --- | ---: | --- |
-| `square_body.stl` | 1 | ≈ **120 × 120 × 53 mm** — fits normal beds |
+| `square_body.stl` | 1 | ≈ **120 × 120 × 53 mm** — generic solenoid bays + pad pockets |
 | `enclosure_lid.stl` | 1 | OLED window + 3 buttons |
-| `finger_lever.stl` | **3** | One per channel; Ø5 tip stub |
+| `finger_lever.stl` | **3** | One per channel; Ø5 tip stub + pad pockets |
+| `solenoid_insert_412.stl` | **3** | #412 mount insert (swap this STL to change actuators later) |
 | `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet |
 | `quiet_plunger_tip.stl` | 3 | |
 | `damping_pad.stl` | 3 | or cut foam instead |
@@ -92,7 +95,7 @@ Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local lib
 | `sensor_holder.stl` | 1 | |
 | `sensor_suction_ring.stl` | 0–1 | |
 
-**Also buy:** 1× **M3×55–70 mm axle**, locknuts/washers, 3× light return springs (or rubber bands).
+**Also buy:** 1× **M3×55–70 mm axle**, locknuts/washers, 3× light return springs (or rubber bands), **felt dots ~6–8 mm**.
 
 Settings: **PLA+ or PETG**, **0.2 mm** layers, body **20–25%** infill (**≥3 walls**), levers **40%+**. Floor on bed — **no arm supports**. Details: `cad/PRINT_NOTES.txt`.
 
@@ -186,9 +189,20 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 ## Step 4 — Assemble the 3D parts
 
-1. **Square body + levers**  
+1. **Quiet stop pads (do this first — cuts the click)**  
+   - Stick **adhesive felt/rubber dots (~6–8 mm)** into every recessed pad pocket:  
+     - On each `finger_lever`: plunger strike face, underside of strike block, tip-arm top & bottom.  
+     - On `square_body` travel stops: top & bottom stops for each lever (input side and tip side).  
+     - On each `solenoid_insert_412`: plunger extend (front) and retract (rear) pockets.  
+   - Trim any overhang so the lever still swings freely. You want the **felt** to hit, not bare plastic.
+
+2. **Solenoid inserts (swappable mounts)**  
+   - Seat each Adafruit **#412** into a `solenoid_insert_412` (**plunger toward −Y / front**). Bolt the #412 tabs to the insert with M3.  
+   - Drop each insert into a body bay (19.05 mm pitch). Screw the insert to the bay’s **2×2 M3 pattern** (or use the longitudinal slot for an odd actuator later).  
+   - To swap actuators later: print a new insert STL that matches the bay screw pattern — leave the square body alone.
+
+3. **Square body + levers**  
    - Screw the ESP32 carrier PCB onto the **rear** standoffs inside `square_body` (OLED/buttons face up with the lid).  
-   - Drop each Adafruit **#412** into its cradle (spaced **19.05 mm**), **plunger toward the front** (keyboard side). Bolt mounting tabs with M3.  
    - Slide each `finger_lever` into its floor/front slot so the pivot hole lines up with the axle tunnel.  
    - Pass one **M3×55–70 mm axle** through the side wall → all three levers → other wall; secure with washers + locknuts.  
    - Hook a light **return spring** (or rubber band) from each lever hook to the matching post on the crossbar.  
@@ -196,15 +210,15 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
    - Seat the OLED in the lid window; poke the three buttons through. Close with `enclosure_lid` + corner M3. Add rubber feet.  
    - Height: stack `height_shim_*` under feet, or nudge tip angle slightly, so fingertips just clear the keys.
 
-2. **Soft tips**  
+4. **Soft tips**  
    - Press a foam/rubber disc into each `quiet_plunger_tip`.  
    - Push each tip onto the lever’s **Ø5 mm stub** (not onto the solenoid shaft).
 
-3. **Key saddles**  
+5. **Key saddles**  
    - Stick a `key_saddle` on each target keycap with double-sided tape.  
    - Place the **box just behind** the key row so the three fingertips hit the saddle cups at 19.05 mm pitch.
 
-4. **Light sensor**  
+6. **Light sensor**  
    - Snap the sensor into `sensor_holder`.  
    - Stick or suction-cup it on the **corner of the monitor** where the white flash will appear.
 
@@ -289,7 +303,7 @@ Calibration measures how long the **physical** press takes — solenoids are not
 3. Enter a level, press **Calib** in the pause panel, then jump when the coil taps.  
 4. The mod saves that channel’s latency (ms) and sends it to the device.
 
-Also: enable mod **clock sync** / **frame beacons**; match wireless latency compensation on mod + device until restarts feel locked. Try a slow practice range first.
+Also: enable mod **clock sync** / **frame beacons**; keep **fixed timing buffer** at **10 ms** (mod setting + OLED Sync / web Timing — same value). Match wireless latency compensation on mod + device until restarts feel locked. Try a slow practice range first.
 
 ---
 

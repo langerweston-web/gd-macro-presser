@@ -12,7 +12,9 @@
 //   Stops limit tip to ~3.5–4.0 mm. Added latency ≈ 2–4 ms
 //   (lever inertia) — v2.4+ lead calib compensates.
 //
-// Exports: body | lid | finger | shim | preview | cutaway
+// Exports: body | lid | finger | insert | shim | preview | cutaway
+// Quieting: felt/rubber pad pockets on lever + plunger end stops (top/bottom).
+// Solenoid mounts are separate inserts (easy actuator swap later).
 // ============================================================
 
 /* [Case] */
@@ -55,10 +57,27 @@ sol_H = 17.0;              // vertical (Z)
 sol_body_L = 30.0;         // depth (Y)
 plunger_d = 5.0;
 stroke = 5.5;
-mount_span = 28.0;
+mount_span = 28.0;         // #412 tab hole span (X)
 mount_hole_d = 3.2;
 cavity_clear = 0.4;
 key_pitch = 19.05;
+
+/* [Modular solenoid bay / insert] */
+// Body keeps a generic bay + 2× M3 pattern; #412 lives on a separate insert
+// so a later actuator only needs a new insert STL.
+bay_w = 22.0;
+bay_l = 38.0;
+bay_h = 20.0;
+bay_floor = 2.0;
+insert_clear = 0.25;
+// Universal screw pattern on bay floor (matches insert posts)
+bay_screw_span_x = 28.0;
+bay_screw_span_y = 18.0;
+bay_screw_d = 3.2;
+
+/* [Quiet stop pads — adhesive felt/rubber dots ~6–8 mm] */
+pad_d = 7.0;               // pocket diameter for 6–8 mm dots
+pad_t = 1.6;               // pocket depth (dot thickness ~1–2 mm)
 
 /* [Lever geometry] */
 L_in = 18.0;               // pivot → plunger pad
@@ -78,7 +97,7 @@ shim_t = 2.0;
 shim_foot_d = 14.0;
 
 /* [Export] */
-// "body" | "lid" | "finger" | "shim" | "preview" | "cutaway" | "print_orient"
+// "body" | "lid" | "finger" | "insert" | "shim" | "preview" | "cutaway" | "print_orient"
 part = "preview";
 
 eps = 0.05;
@@ -186,27 +205,77 @@ module pivot_towers() {
         }
 }
 
-module solenoid_cradle(i) {
+module solenoid_bay_cut(i) {
+    // Generic rectangular bay — insert drops in; plunger faces −Y
     cx = ch_x(i);
-    // Pocket for #412 body (horizontal, plunger toward −Y)
+    translate([cx - bay_w/2, sol_body_y0 - 2, floor_t + bay_floor])
+        cube([bay_w, bay_l, bay_h + 2]);
+    // Longitudinal slot so odd-shaped actuators / wiring can seat
+    translate([cx - 3, sol_body_y0 - 4, floor_t + bay_floor])
+        cube([6, bay_l + 6, bay_h]);
+    // Universal 2×2 M3 pattern through bay floor (insert / alternate mounts)
+    for (dx = [-bay_screw_span_x/2, bay_screw_span_x/2])
+        for (dy = [-bay_screw_span_y/2, bay_screw_span_y/2])
+            translate([cx + dx, sol_body_y0 + bay_l/2 - 2 + dy, floor_t - eps])
+                cylinder(h = bay_floor + 4, d = bay_screw_d);
+    // Plunger / lever tunnel toward front
+    translate([cx - (plunger_d + 2)/2, axle_y - 2, sol_body_z0 + sol_H/2 - (plunger_d+2)/2])
+        cube([plunger_d + 2, sol_body_y0 - (axle_y - 2) + 6, plunger_d + 2]);
+}
+
+// Separate #412 insert — print ×3. Swap this part to change actuator later.
+module solenoid_insert_412() {
+    // Local: origin at bay floor center; +Y = body rear; plunger exits −Y
+    iw = bay_w - 2*insert_clear;
+    il = bay_l - 2*insert_clear;
+    ih = 8.0;
     cav_w = sol_W + 2*cavity_clear;
     cav_h = sol_H + 2*cavity_clear;
     cav_l = sol_body_L + 2*cavity_clear;
-    translate([cx - cav_w/2, sol_body_y0, sol_body_z0])
-        cube([cav_w, cav_l, cav_h]);
-    // Plunger tunnel toward front
-    translate([cx - (plunger_d + 1)/2, axle_y - 2, sol_body_z0 + sol_H/2 - (plunger_d+1)/2])
-        cube([plunger_d + 1, sol_body_y0 - (axle_y - 2) + 4, plunger_d + 1]);
-    // Mount tab slots (M3) — approximate 28 mm span along X
-    for (dx = [-mount_span/2, mount_span/2])
-        translate([cx + dx, sol_body_y0 + sol_body_L/2, sol_body_z0 - 2])
-            cylinder(h = cav_h + 8, d = mount_hole_d);
+    difference() {
+        union() {
+            // Base plate
+            translate([-iw/2, -il/2, 0]) cube([iw, il, ih]);
+            // Side rails that hug #412
+            for (sx = [-1, 1])
+                translate([sx*(cav_w/2 + 1.2) - 1.5, -cav_l/2, ih])
+                    cube([3, cav_l, sol_H*0.55]);
+            // Rear stop wall
+            translate([-cav_w/2 - 1, cav_l/2 - 2, ih])
+                cube([cav_w + 2, 3, sol_H*0.7]);
+        }
+        // #412 body pocket
+        translate([-cav_w/2, -cav_l/2, ih - 1])
+            cube([cav_w, cav_l, cav_h + 2]);
+        // Plunger exit (−Y)
+        translate([-(plunger_d + 1.2)/2, -il/2 - eps, ih + sol_H/2 - (plunger_d+1.2)/2 - 1])
+            cube([plunger_d + 1.2, 12, plunger_d + 1.2]);
+        // #412 tab holes (span along X through rails)
+        for (dx = [-mount_span/2, mount_span/2])
+            translate([dx, 0, -eps])
+                cylinder(h = ih + sol_H, d = mount_hole_d);
+        // Bay screw clearance (through to body pattern)
+        for (dx = [-bay_screw_span_x/2, bay_screw_span_x/2])
+            for (dy = [-bay_screw_span_y/2, bay_screw_span_y/2])
+                translate([dx, dy, -eps])
+                    cylinder(h = ih + 2, d = bay_screw_d);
+        // Plunger retract stop pad pocket (rear, top of stroke)
+        translate([0, cav_l/2 - 5, ih + sol_H*0.55])
+            cylinder(h = pad_t + 0.2, d = pad_d);
+        // Plunger extend stop pad pocket (front of insert floor under plunger path)
+        translate([0, -cav_l/2 + 3, ih - pad_t])
+            cylinder(h = pad_t + 0.4, d = pad_d);
+    }
 }
 
 module solenoid_shelf() {
-    // Raised floor under solenoids
-    translate([wall + 2, sol_body_y0 - 3, floor_t])
-        cube([inner_size - 4, sol_body_L + 8, sol_body_z0 - floor_t]);
+    // Raised floor under solenoid bays
+    translate([wall + 2, sol_body_y0 - 4, floor_t])
+        cube([inner_size - 4, bay_l + 10, bay_floor]);
+}
+
+module pad_pocket(d = pad_d, t = pad_t) {
+    cylinder(h = t + eps, d = d);
 }
 
 module finger_slots() {
@@ -256,11 +325,40 @@ module return_spring_bosses() {
 }
 
 module travel_stops() {
-    // Limit tip travel ~4 mm — pads under input arms
+    // Bottom + top hard stops for lever arms (felt dots sit in pockets)
     for (i = [0:2]) {
         cx = ch_x(i);
-        translate([cx - 4, axle_y + L_in - 3, floor_t])
-            cube([8, 6, 3.5]);
+        // Bottom stop under input arm (plunger side)
+        translate([cx - 4.5, axle_y + L_in - 4, floor_t])
+            cube([9, 8, 3.8]);
+        // Bottom stop under tip arm (near floor slot)
+        translate([cx - 4.5, axle_y - L_out + 2, floor_t])
+            cube([9, 7, 3.2]);
+        // Top stop bar segment (above input arm) — hangs from return crossbar region
+        translate([cx - 4.5, axle_y + L_in - 4, floor_t + axle_z + 7])
+            cube([9, 8, 3.5]);
+        // Top stop above tip arm
+        translate([cx - 4.5, axle_y - L_out + 2, floor_t + axle_z + 6])
+            cube([9, 7, 3.5]);
+    }
+}
+
+module stop_pad_pockets() {
+    // Recesses for adhesive felt/rubber dots (~6–8 mm) on every end stop
+    for (i = [0:2]) {
+        cx = ch_x(i);
+        // Lever input arm — bottom stop (upward-facing pocket)
+        translate([cx, axle_y + L_in, floor_t + 3.8 - pad_t])
+            pad_pocket();
+        // Lever tip arm — bottom stop
+        translate([cx, axle_y - L_out + 5, floor_t + 3.2 - pad_t])
+            pad_pocket();
+        // Lever input arm — top stop (downward-facing: cut from below into top bar)
+        translate([cx, axle_y + L_in, floor_t + axle_z + 7 - eps])
+            pad_pocket();
+        // Lever tip arm — top stop
+        translate([cx, axle_y - L_out + 5, floor_t + axle_z + 6 - eps])
+            pad_pocket();
     }
 }
 
@@ -278,7 +376,8 @@ module square_body() {
         foot_recesses();
         port_cuts();
         finger_slots();
-        for (i = [0:2]) solenoid_cradle(i);
+        for (i = [0:2]) solenoid_bay_cut(i);
+        stop_pad_pockets();
         // Axle access holes on side walls
         translate([-eps, axle_y, floor_t + axle_z])
             rotate([0, 90, 0]) cylinder(h = wall + 2*eps, d = pivot_d + 0.3);
@@ -327,7 +426,7 @@ module finger_lever() {
             translate([0, -L_out - 1, -1])
                 rotate([90, 0, 0])
                     cylinder(h = tip_stub_len, d = tip_stub_d - 0.08);
-            // Plunger strike pad
+            // Plunger strike pad block
             translate([-lever_t/2, L_in - 4, -5])
                 cube([lever_t, 8, 12]);
         }
@@ -335,6 +434,18 @@ module finger_lever() {
         if (return_hook)
             translate([0, 5, lever_beam_w/2 + 2])
                 rotate([0, 90, 0]) cylinder(h = lever_t + 6, d = 2.0, center = true);
+        // Felt pad pocket on plunger strike face (top of block)
+        translate([0, L_in, 5.5 - pad_t])
+            pad_pocket();
+        // Felt pad pocket on underside of strike block (bottom stop mate)
+        translate([0, L_in, -5])
+            pad_pocket();
+        // Tip-arm bottom pad pocket (mates with case bottom stop)
+        translate([0, -L_out + 4, -lever_beam_w/2 - 1])
+            pad_pocket();
+        // Tip-arm top pad pocket
+        translate([0, -L_out + 4, lever_beam_w/2 - pad_t + 1])
+            pad_pocket();
     }
 }
 
@@ -345,15 +456,18 @@ module height_shim() {
     }
 }
 
-// Ghost #412 for preview
+// Ghost #412 + insert for preview
 module ghost_solenoid(i) {
     cx = ch_x(i);
-    color("Goldenrod", 0.7)
-        translate([cx - sol_W/2, sol_body_y0, sol_body_z0])
+    color("SlateGray", 0.55)
+        translate([cx, sol_body_y0 + bay_l/2 - 2, floor_t + bay_floor + insert_clear])
+            solenoid_insert_412();
+    color("Goldenrod", 0.75)
+        translate([cx - sol_W/2, sol_body_y0 + 4, sol_body_z0])
             cube([sol_W, sol_body_L, sol_H]);
-    color("Silver", 0.8)
-        translate([cx, sol_body_y0, sol_body_z0 + sol_H/2])
-            rotate([90, 0, 0]) cylinder(h = 12, d = plunger_d);
+    color("Silver", 0.85)
+        translate([cx, sol_body_y0 + 4, sol_body_z0 + sol_H/2])
+            rotate([90, 0, 0]) cylinder(h = 14, d = plunger_d);
 }
 
 module ghost_lever(i, ang = -8) {
@@ -385,15 +499,19 @@ module cutaway_preview() {
     }
 }
 
-// ---- part switch ----
-if (part == "body") square_body();
-else if (part == "lid") case_lid();
-else if (part == "finger") finger_lever();
-else if (part == "shim") height_shim();
-else if (part == "cutaway") cutaway_preview();
-else if (part == "print_orient") {
-    square_body();
-    translate([130, 0, 0]) case_lid();
-    for (i = [0:2]) translate([130, 40 + i*18, lever_t/2]) rotate([0, 90, 0]) finger_lever();
+// ---- part switch (skipped when included by assembly_preview.scad) ----
+if (is_undef($peko_lib_only)) {
+    if (part == "body") square_body();
+    else if (part == "lid") case_lid();
+    else if (part == "finger") finger_lever();
+    else if (part == "insert") solenoid_insert_412();
+    else if (part == "shim") height_shim();
+    else if (part == "cutaway") cutaway_preview();
+    else if (part == "print_orient") {
+        square_body();
+        translate([130, 0, 0]) case_lid();
+        for (i = [0:2]) translate([130, 40 + i*18, lever_t/2]) rotate([0, 90, 0]) finger_lever();
+        for (i = [0:2]) translate([160, 40 + i*45, 0]) solenoid_insert_412();
+    }
+    else assembly_preview(); // preview
 }
-else assembly_preview(); // preview

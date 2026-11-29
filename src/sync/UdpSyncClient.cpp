@@ -319,6 +319,14 @@ bool UdpSyncClient::sendFrameBeacon(uint32_t frame) {
     return sendPacket(pkt);
 }
 
+bool UdpSyncClient::sendSchedPress(uint32_t frame, uint8_t channel, bool down, uint32_t targetDeviceUs32) {
+    uint8_t flags = static_cast<uint8_t>((channel & 0x07) | (down ? 0x80 : 0));
+    auto pkt = makeSyncPacket(
+        SyncType::SchedPress, nextSeq(), 0, 0, frame, 0, 0, targetDeviceUs32, flags
+    );
+    return sendPacket(pkt);
+}
+
 bool UdpSyncClient::connected() const {
     std::lock_guard lock(m_mutex);
     if (m_peerAddr == 0) return false;
@@ -361,6 +369,7 @@ bool UdpSyncClient::ping() { return false; }
 bool UdpSyncClient::timeSync(int) { return false; }
 bool UdpSyncClient::sendInputEcho(uint32_t, uint8_t, bool) { return false; }
 bool UdpSyncClient::sendFrameBeacon(uint32_t) { return false; }
+bool UdpSyncClient::sendSchedPress(uint32_t, uint8_t, bool, uint32_t) { return false; }
 void UdpSyncClient::poll(int) {}
 bool UdpSyncClient::connected() const { return false; }
 std::string UdpSyncClient::statusLine() const { return "UDP: n/a"; }

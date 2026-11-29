@@ -527,6 +527,44 @@ bool PlaybackController::sendHandshakeAndConfig() {
     return true;
 }
 
+int PlaybackController::fixedBufferMs() const {
+    auto v = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fixed-buffer-ms"));
+    if (v < 0) return 0;
+    if (v > 50) return 50;
+    return v;
+}
+
+bool PlaybackController::useSchedBuffer() const {
+    return fixedBufferMs() > 0 && wirelessSyncEnabled() && m_udp.clockSynced();
+}
+
+bool PlaybackController::sendSchedPress(uint8_t channel, bool down, uint32_t frame, uint32_t targetDeviceUs32) {
+    if (channel > 2) return false;
+    bool ok = false;
+    if (wirelessSyncEnabled()) {
+        ok = m_udp.sendSchedPress(frame, channel, down, targetDeviceUs32) || ok;
+    }
+    if (m_dev.serialOpen()) {
+        uint8_t pkt[10] = {
+            static_cast<uint8_t>(ActuatorProtocol::SchedPress),
+            static_cast<uint8_t>((channel & 0x07) | (down ? 0x80 : 0)),
+            static_cast<uint8_t>(targetDeviceUs32 & 0xFF),
+            static_cast<uint8_t>((targetDeviceUs32 >> 8) & 0xFF),
+            static_cast<uint8_t>((targetDeviceUs32 >> 16) & 0xFF),
+            static_cast<uint8_t>((targetDeviceUs32 >> 24) & 0xFF),
+            static_cast<uint8_t>(frame & 0xFF),
+            static_cast<uint8_t>((frame >> 8) & 0xFF),
+            static_cast<uint8_t>((frame >> 16) & 0xFF),
+            static_cast<uint8_t>((frame >> 24) & 0xFF),
+        };
+        ok = m_dev.writeBytes(pkt, 10) || ok;
+    }
+    if (!ok) return false;
+    if (down) ++m_pressCount;
+    m_actuatorDown[channel] = down;
+    return true;
+}
+
 bool PlaybackController::sendPress(uint8_t channel, bool down) {
     if (channel > 2) return false;
     bool ok = false;
@@ -642,15 +680,25 @@ void PlaybackController::dispatchDueEvents(uint64_t frame) {
     double sm = slowMo();
     if (sm < 0.1) sm = 0.1;
 
+    double fpsEff = m_macro.fps > 1.0 ? m_macro.fps : 240.0;
+    fpsEff *= sm;
+    if (fpsEff < 1.0) fpsEff = 1.0;
+    int bufMs = fixedBufferMs();
+    bool sched = useSchedBuffer();
+    double bufferFrames = (static_cast<double>(bufMs) / 1000.0) * fpsEff;
+
     while (m_nextIndex < m_macro.inputs.size()) {
         auto const& ev = m_macro.inputs[m_nextIndex];
         if (!eventInPracticeWindow(ev)) {
             ++m_nextIndex;
             continue;
         }
-        // Effective due frame under slow-mo: start + (ev-start)/slowMo, then subtract latency
+        // Ideal physical press frame under slow-mo (device applies lead on SchedPress)
         double relative = static_cast<double>(ev.frame - m_pracStartFrame) / sm;
-        double sendAt = static_cast<double>(m_pracStartFrame) + relative - latencyFramesFor(ev);
+        double dueIdeal = static_cast<double>(m_pracStartFrame) + relative;
+        double leadFrames = latencyFramesFor(ev);
+        // Send early by lead (+ buffer when SchedPress) so the packet arrives before fire time
+        double sendAt = dueIdeal - leadFrames - (sched ? bufferFrames : 0.0);
         if (static_cast<double>(frame) < sendAt) break;
         ++m_nextIndex;
 
@@ -668,7 +716,22 @@ void PlaybackController::dispatchDueEvents(uint64_t frame) {
             if (absErr <= 2.0) m_accuracyAcc.within2++;
         }
 
-        sendPress(ch, ev.down);
+        if (sched) {
+            double framesUntil = dueIdeal - static_cast<double>(frame);
+            double usUntil = framesUntil * 1e6 / fpsEff;
+            if (usUntil < 0) usUntil = 0;
+            uint32_t clientNow = UdpSyncClient::nowUs32();
+            uint32_t targetClient = clientNow + static_cast<uint32_t>(usUntil);
+            int64_t targetDev = static_cast<int64_t>(targetClient)
+                + static_cast<int64_t>(m_udp.clockOffsetUs());
+            uint32_t targetUs32 = static_cast<uint32_t>(targetDev);
+            if (!sendSchedPress(ch, ev.down, static_cast<uint32_t>(ev.frame), targetUs32)) {
+                sendPress(ch, ev.down);
+            }
+        }
+        else {
+            sendPress(ch, ev.down);
+        }
     }
 
     // Periodic frame beacon for device drift correction

@@ -22,7 +22,10 @@ enum PekoSyncType : uint8_t {
   PKS_INPUTECHO = 8,
   /** Periodic frame/time beacon during an attempt.
    *  startFrame=game frame, timestampMs=client_us32. */
-  PKS_FRAMEBEACON = 9
+  PKS_FRAMEBEACON = 9,
+  /** Scheduled live press: fire at timestampMs (device µs32) − lead.
+   *  flags=ch|(down<<7), startFrame=game frame. */
+  PKS_SCHEDPRESS = 10
 };
 
 enum PekoSyncMode : uint8_t {

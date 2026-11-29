@@ -74,6 +74,7 @@ unsigned long g_fineCorrectUntil = 0;
 PekoSchedule g_sched;
 bool g_usePreciseSched = true;
 uint32_t g_releaseLeadUs = 0;
+uint16_t g_fixedBufferMs = 10; // 0=off; absorb net jitter
 IPAddress g_syncPeerIp;
 uint16_t g_syncPeerPort = 0;
 bool g_haveSyncPeer = false;
@@ -163,6 +164,8 @@ struct CfgBlob {
   uint8_t kickHoldEn;
   uint32_t releaseLeadUs;
   uint8_t preciseSched;
+  // CFG6
+  uint16_t fixedBufferMs;
 };
 
 struct StatsBlob {
@@ -246,7 +249,7 @@ void saveConfig() {
   if (!g_sdOk) return;
   CfgBlob c;
   memset(&c, 0, sizeof(c));
-  memcpy(c.magic, "CFG5", 4);
+  memcpy(c.magic, "CFG6", 4);
   c.duration = g_pressDurationMs;
   c.preset = g_preset;
   memcpy(c.mapBtn, g_mapBtn, 3);
@@ -268,6 +271,7 @@ void saveConfig() {
   c.kickHoldEn = g_sched.kickHoldEn ? 1 : 0;
   c.releaseLeadUs = g_sched.releaseLeadUs;
   c.preciseSched = g_usePreciseSched ? 1 : 0;
+  c.fixedBufferMs = g_fixedBufferMs;
   File f = SD.open("/peko.cfg", FILE_WRITE);
   if (!f) return;
   f.seek(0);
@@ -282,7 +286,7 @@ void loadConfig() {
   CfgBlob c;
   int n = f.read((uint8_t*)&c, sizeof(c));
   f.close();
-  bool ok = n >= 20 && (memcmp(c.magic, "CFG5", 4) == 0 || memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
+  bool ok = n >= 20 && (memcmp(c.magic, "CFG6", 4) == 0 || memcmp(c.magic, "CFG5", 4) == 0 || memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
   if (ok) {
     g_pressDurationMs = c.duration;
     g_preset = c.preset;
@@ -303,7 +307,7 @@ void loadConfig() {
       if (c.syncMode <= SYNC_BOTH) g_syncMode = c.syncMode;
       g_wirelessLatencyMs = c.wirelessLatencyMs;
     }
-    if (memcmp(c.magic, "CFG5", 4) == 0 && n >= (int)sizeof(CfgBlob)) {
+    if ((memcmp(c.magic, "CFG5", 4) == 0 || memcmp(c.magic, "CFG6", 4) == 0) && n >= 48) {
       memcpy(g_sched.leadUs, c.leadUs, sizeof(g_sched.leadUs));
       for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
       g_sched.kickMs = c.kickMs ? c.kickMs : 8;
@@ -311,6 +315,9 @@ void loadConfig() {
       g_sched.kickHoldEn = c.kickHoldEn != 0;
       g_sched.releaseLeadUs = c.releaseLeadUs;
       g_usePreciseSched = c.preciseSched != 0;
+      if (memcmp(c.magic, "CFG6", 4) == 0 && n >= (int)sizeof(CfgBlob)) {
+        if (c.fixedBufferMs <= 50) g_fixedBufferMs = c.fixedBufferMs;
+      }
     }
   } else {
     applyPreset(0);
@@ -352,6 +359,7 @@ void closeMacro() {
   g_waitingFlash = false;
   g_sched.stop();
   g_sched.clear();
+  g_sched.clearLive();
   releaseAll();
 }
 
@@ -555,6 +563,8 @@ void applyWirelessStart(const PekoSyncPacket& pkt) {
   g_playMode = MODE_STANDALONE;
   g_soloPaused = false;
   g_pressCount = 0;
+  g_sched.lateCount = 0;
+  g_sched.clearLive();
   // Map START onto device clock. Prefer NTP offset when available.
   int32_t packetCompUs = (int32_t)(pkt.latencyCompMs + g_wirelessLatencyMs) * 1000;
   buildScheduleFromOpenMacro();
@@ -652,6 +662,13 @@ void handleUdpSync() {
         g_sched.shiftStart(g_sched.attemptStartUs + err / 2);
       }
     }
+    return;
+  }
+  if (pkt.type == PKS_SCHEDPRESS) {
+    uint8_t ch = pkt.flags & 0x07;
+    bool down = (pkt.flags & 0x80) != 0;
+    acceptSchedPress(ch, down, pkt.timestampMs, pkt.startFrame);
+    sendSyncAck(rip, rport, pkt);
     return;
   }
   if (pkt.type == PKS_START) {
@@ -869,6 +886,17 @@ void handleSerial() {
         uint8_t ch = readChannelOr0();
         applyCh(ch, false); g_lastHostMs = millis(); Serial.println(F("OK")); break;
       }
+      case 'E': {
+        uint8_t flags; uint8_t body[8];
+        if (!readExact(&flags,1,50)||!readExact(body,8,50)){Serial.println(F("ERR"));break;}
+        uint8_t ch = flags & 0x07;
+        bool down = (flags & 0x80) != 0;
+        uint32_t tgt = (uint32_t)body[0]|((uint32_t)body[1]<<8)|((uint32_t)body[2]<<16)|((uint32_t)body[3]<<24);
+        uint32_t fr = (uint32_t)body[4]|((uint32_t)body[5]<<8)|((uint32_t)body[6]<<16)|((uint32_t)body[7]<<24);
+        acceptSchedPress(ch, down, tgt, fr);
+        g_lastHostMs = millis(); g_hostConnected = true;
+        Serial.println(F("OK")); g_dirty = true; break;
+      }
       case 'T': {
         uint8_t ch = readChannelOr0();
         doTest(ch); g_lastHostMs = millis(); Serial.println(F("OK")); break;
@@ -964,6 +992,22 @@ const char* btnName(uint8_t b) {
 }
 
 
+
+/** targetUs32 = low 32 bits of absolute device µs for the intended press (before lead). */
+void acceptSchedPress(uint8_t ch, bool down, uint32_t targetUs32, uint32_t frame) {
+  if (ch >= NUM_CH) return;
+  int64_t now = esp_timer_get_time();
+  int64_t target = (now & ~0xFFFFFFFFLL) | (int64_t)targetUs32;
+  // unwrap near wrap
+  if (target - now > 0x40000000LL) target -= 0x100000000LL;
+  if (now - target > 0x40000000LL) target += 0x100000000LL;
+  int64_t lead = down ? (int64_t)g_sched.leadUs[ch] : (int64_t)g_sched.releaseLeadUs;
+  int64_t due = target - lead;
+  g_sched.enqueueLiveAbsolute(due, ch, down, frame);
+  if (down) { g_pressCount++; g_chPresses[ch]++; }
+  g_dirty = true;
+}
+
 void notifyUi() {
   g_dirty = true;
   g_wsPushNow = true;
@@ -988,6 +1032,8 @@ void factoryReset() {
   for (uint8_t i = 0; i < 3; i++) { g_sched.leadUs[i] = 40000; g_latencyMs[i] = 40; g_chPresses[i] = 0; }
   g_sched.kickMs = 8; g_sched.holdDuty = 140; g_sched.kickHoldEn = true;
   g_sched.releaseLeadUs = 0; g_usePreciseSched = true;
+  g_fixedBufferMs = 10;
+  g_sched.lateCount = 0;
   g_attempts = 0; g_bestPercent = 0; g_lastPercent = 0;
   g_localMacro[0] = 0;
   closeMacro();
@@ -1219,6 +1265,8 @@ String statusJson() {
   json += "\"opticalThr\":" + String(g_opticalThreshold) + ",";
   json += "\"version\":\"" + String(FIRMWARE_VERSION) + "\",";
   json += "\"frame\":" + String(g_hostFrame) + ",";
+  json += "\"fixedBufferMs\":" + String(g_fixedBufferMs) + ",";
+  json += "\"lateCount\":" + String(g_sched.lateCount) + ",";
   json += "\"ssid\":\"" + String(WiFi.getMode()==WIFI_AP ? "PekoActuator" : WiFi.SSID()) + "\",";
   json += "\"mdns\":\"pekopresser.local\",";
   json += "\"wifiMode\":\"" + String(WiFi.getMode()==WIFI_AP ? "AP" : "STA") + "\",";
@@ -1391,6 +1439,7 @@ void handleApiSettings() {
   if (server.hasArg("opticalThr")) g_opticalThreshold = constrain(server.arg("opticalThr").toInt(), 100, 4000);
   if (server.hasArg("bleAdv")) setBleAdvertising(server.arg("bleAdv") != "0");
   if (server.hasArg("duration")) g_pressDurationMs = constrain(server.arg("duration").toInt(), 10, 200);
+  if (server.hasArg("fixedBuffer")) g_fixedBufferMs = constrain(server.arg("fixedBuffer").toInt(), 0, 50);
   for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
   saveConfig();
   g_dirty = true;

@@ -4,8 +4,11 @@
 
 - **Square finger-lever body** (~120×120×53 mm): 3× #412 solenoids inside; pivoting levers tap keys at 19.05 mm pitch — **no protruding arm**
 - Lever ratio \(L_\mathrm{out}/L_\mathrm{in}=22/18\approx1.22\) (~3.9 mm tip travel); return springs/bands; +2–4 ms latency absorbed by lead calib
-- New STLs: `square_body`, `finger_lever`×3; removed `unified_body` L-bridge; binary STL export; assembly + cutaway previews
-- Docs/BOM: M3 axle, springs; PRINT_NOTES, README, BUILD_GUIDE assembly updated
+- **Quiet end stops:** pad pockets on lever + plunger stops (top/bottom) for adhesive felt/rubber dots ~6–8 mm
+- **Modular solenoid inserts:** body has generic bay + 2×2 M3 pattern; `solenoid_insert_412` is separate (easy actuator swap later)
+- **Fixed timing buffer** (default **10 ms**, 0–50): mod sends SchedPress early with clock-synced device target; ESP32 queues and fires at target−lead; late packet count on Stats/web
+- New STLs: `square_body`, `finger_lever`×3, `solenoid_insert_412`×3; removed `unified_body` L-bridge; binary STL export; assembly + cutaway previews
+- Docs/BOM: M3 axle, springs, felt dots, insert screws; PRINT_NOTES, README, BUILD_GUIDE updated
 
 ## v2.5.0
 

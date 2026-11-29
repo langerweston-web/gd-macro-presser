@@ -11,6 +11,8 @@ namespace peko {
  *   'H'                         handshake → "ACK3\n" (3-channel firmware)
  *   'P' <u8 ch>                 press channel 0..2
  *   'R' <u8 ch>                 release channel 0..2
+ *   'E' <u8 flags> <u32LE tgt> <u32LE frame>
+ *                               scheduled press: flags=ch|(down<<7), tgt=device µs32
  *   'T' <u8 ch>                 test press on channel
  *   'D' <u8>                    press duration ms (all channels)
  *   'L' <u8 ch> <u16LE ms>      per-channel latency hint (device display / solo)
@@ -38,6 +40,7 @@ struct ActuatorProtocol {
     static constexpr char Handshake = 'H';
     static constexpr char Press = 'P';
     static constexpr char Release = 'R';
+    static constexpr char SchedPress = 'E';
     static constexpr char Test = 'T';
     static constexpr char SetDuration = 'D';
     static constexpr char SetChannelLatency = 'L';

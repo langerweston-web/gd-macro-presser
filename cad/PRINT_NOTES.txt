@@ -41,11 +41,27 @@ OBSOLETE
 unified_body.stl / L-bridge arm / separate clamps — replaced by square_body.
 Legacy OpenSCAD: peko_unified_body.scad (reference only).
 
+QUIET STOP PADS
+---------------
+Every lever/plunger end stop (top + bottom) has a Ø7 × 1.6 mm pocket for an
+**adhesive felt or rubber dot ~6–8 mm**. Stick pads into:
+  - finger_lever strike face + underside + tip-arm top/bottom
+  - square_body travel stops (4 pockets × 3 channels)
+  - solenoid_insert_412 extend + retract pockets
+Buy a cheap furniture-pad pack; plan on **≥24** dots for one kit.
+
+MODULAR SOLENOID INSERTS
+------------------------
+Body bays use a generic 2×2 M3 screw pattern + longitudinal slot.
+`solenoid_insert_412.stl` holds today's Adafruit #412. To swap actuators later,
+print a new insert that matches the bay pattern — no reprint of the body.
+
 QUANTITY (one full 3-key kit)
 ----------------------------
 1× square_body.stl           ★ primary print
 1× enclosure_lid.stl
 3× finger_lever.stl          ★ one per channel
+3× solenoid_insert_412.stl   ★ swappable #412 mount
 0–4× height_shim_2mm/4mm     (feet height tweak)
 3× quiet_plunger_tip.stl     (or plunger_tip; Ø5 stub on lever)
 3× damping_pad.stl           (optional foam under case / keys)
@@ -58,9 +74,10 @@ HARDWARE (not printed) — ADDITIONS FOR v2.6
 1× M3 × 55–70 mm axle (or threaded rod) through side holes + pivot rail
   — or 3× M3 × 16–20 shoulder screws if you prefer per-lever axles
 4× M3 locknuts / nyloc + washers (axle retainers outside the walls)
-6–8× M3 × 8–12 for lid + #412 mount tabs
+~12× M3 × 8–12 for lid + insert→bay + #412 tabs
 3× light extension springs (or rubber bands) for lever return
 3× rubber/foam discs ~5 mm Ø × 2 mm for quiet tips
+≥24× adhesive felt/rubber dots ~6–8 mm for end-stop pockets
 4× rubber feet Ø11 for floor recesses
 Optional: 3× M3 grub/set screws as tip-height fine adjust (tap lever tip)
 
@@ -79,6 +96,7 @@ ORIENTATION ON BED
 square_body          — floor flat on bed (120×120 footprint)
 enclosure_lid        — outer top face up
 finger_lever ×3      — flat on the large face (axle hole parallel to bed Z)
+solenoid_insert_412  — base plate flat on bed
 height_shim_*        — flat
 quiet_plunger_tip    — standing on shaft end (pocket up)
 key_saddle_*         — plate flat (socket up)
