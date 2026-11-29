@@ -1,12 +1,14 @@
 # Peko Actuator carrier PCB
 
-2-layer FR-4, **100 × 70 mm**, 1.6 mm — ESP32 DevKit V1 headers, 3× logic-level MOSFET channels (IRLZ44N), flyback diodes, screw terminals, OLED/SD/button/optical headers.
+2-layer FR-4, **100 × 70 mm**, 1.6 mm — ESP32 DevKit V1 on dual 1×19 female headers, 3× logic-level MOSFET channels (IRLZ44N), flyback diodes, screw terminals, OLED/SD/button/optical headers.
 
 ## Order (JLCPCB)
 
-1. Upload `gerbers/peko_carrier_gerbers.zip`
+1. Upload [`pcb/peko_carrier_gerbers.zip`](peko_carrier_gerbers.zip) (this folder’s zip)
 2. 2 layers, 1.6 mm, HASL or ENIG, default colors OK
-3. Assemble through-hole parts yourself (see `BOM.csv`)
+3. Assemble through-hole parts yourself (see [`BOM.csv`](BOM.csv))
+
+Headers to buy: **2× 1×19 female** (ESP32) + **one 40-pin male breakaway strip** (cut for OLED/buttons/optical/SD/5V).
 
 ## Open in KiCad
 
@@ -24,4 +26,4 @@ Open `peko_carrier.kicad_pro` in KiCad 7+. Footprints are embedded in the PCB fi
 | SD CS/MOSI/MISO/SCK | 5 / 23 / 19 / 18 | microSD |
 | OPT_ADC | 36 | TEMT6000 / LDR |
 
-Solenoid coils: 12 V supply → coil → MOSFET drain; source → GND; 1N4007 across coil.
+Solenoids: **Adafruit #412** (12 V). Coil → MOSFET drain; source → GND; 1N4007 across coil.

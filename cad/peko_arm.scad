@@ -1,31 +1,42 @@
 // ============================================================
 // Peko Actuator — 3-channel slotted rail arm (OpenSCAD)
-// Tower + horizontal slotted rail + 3 sliding solenoid clamps
+// Solenoid: Adafruit #412 Small Push-Pull 12V (open-frame rectangular)
+// DigiKey envelope: 34.40 × 14.00 × 17.00 mm (L × W × H), shaft Ø5, stroke 5.5
+// https://www.adafruit.com/product/412
 // ============================================================
 
 /* [Keyboard / reach] */
 key_height = 12;
 desk_clearance = 2;
-reach = 90;               // tower face → rail start
-tower_h = 75;
-rail_span = 95;           // covers ~5u of keys; clamps slide for spacing
-key_pitch = 19.05;        // MX unit — default clamp centers at 1u gaps
+reach = 90;
+tower_h = 80;
+rail_span = 100;
+key_pitch = 19.05;
 
-/* [Solenoid — 12V push-type ~20mm body preferred] */
-solenoid_body_d = 20.0;
-solenoid_body_l = 25.0;
-plunger_d = 6.0;
-clamp_wall = 2.4;
+/* [Adafruit #412 — rectangular open-frame] */
+// DigiKey / Adafruit published envelope (plunger axis = L)
+sol_L = 34.4;             // overall length along plunger (tabs + body)
+sol_W = 14.0;             // frame width
+sol_H = 17.0;             // frame height
+sol_body_L = 30.0;        // coil body length (Adafruit "≈30 mm body")
+plunger_d = 5.0;          // shaft diameter
+plunger_stroke = 5.5;
+// Mounting tabs: two M3-ish holes along L. Exact pitch not on datasheet —
+// use 28 mm centers with elongated slots (±2 mm) so real tabs always fit.
+mount_span = 28.0;
+mount_slot_extra = 2.0;   // each hole elongated ± this along L
+mount_hole_d = 3.2;       // M3 clearance
+clamp_wall = 2.6;
+cavity_clear = 0.45;      // snug print clearance per side
 
 /* [Rail / clamps] */
-rail_w = 18;
+rail_w = 22;
 rail_t = 8;
-slot_w = 3.4;             // M3 clearance along rail
-rail_slot_margin = 8;
-clamp_slide_w = 22;
+slot_w = 3.4;
+clamp_slide_w = 30;
 clamp_slide_t = 6;
 
-/* [Servo alternate — optional single tip] */
+/* [Servo alternate] */
 servo_l = 23.0;
 servo_w = 12.5;
 servo_h = 16.0;
@@ -51,6 +62,10 @@ part = "preview";
 eps = 0.05;
 $fn = 36;
 
+cav_w = sol_W + 2*cavity_clear;
+cav_h = sol_H + 2*cavity_clear;
+cav_l = sol_body_L + 2*cavity_clear; // body nest; tabs sit on mount face
+
 module rubber_feet_on_base() {
     for (xy = [[10,10],[base_l-10,10],[10,base_w-10],[base_l-10,base_w-10]])
         translate([xy[0], xy[1], -eps])
@@ -71,7 +86,6 @@ module arm_tower() {
         rubber_feet_on_base();
         translate([base_l/2, base_w/2, -eps])
             cylinder(h=weight_pocket_h+eps, d=weight_pocket_d);
-        // vertical height slot
         translate([base_l/2 - height_slot_w/2, base_w/2 - 11, base_t + 18])
             cube([height_slot_w, 22, height_slot_len]);
         translate([base_l/2 - 6, base_w/2 + 8, base_t + 18])
@@ -80,66 +94,90 @@ module arm_tower() {
 }
 
 module arm_rail() {
-    // Horizontal slotted rail for 3 sliding clamps
     beam_len = reach + rail_span + 10;
     difference() {
         union() {
-            // tower clamp plate
             cube([22, 22, rail_t + 4]);
-            // main rail beam
             translate([20, (22-rail_w)/2, 2])
                 cube([beam_len, rail_w, rail_t]);
-            // end stop
             translate([20 + beam_len - 4, (22-rail_w)/2 - 2, 0])
                 cube([6, rail_w + 4, rail_t + 4]);
         }
         translate([11, 11, -eps]) cylinder(h=30, d=m3);
-        // long M3 slot for clamp carriage screws
         translate([20 + reach - 5, 11 - slot_w/2, -eps])
             cube([rail_span + 10, slot_w, rail_t + 10]);
-        // cable channel on top
         translate([30, 11 - 1.5, rail_t])
             cube([beam_len - 40, 3, 5]);
-        // engraved pitch marks every 19.05 mm along rail underside
-        for (i = [0:4])
+        for (i = [0:5])
             translate([20 + reach + i * key_pitch, 2, -eps])
                 cylinder(h=0.6, d=1.6);
     }
 }
 
 module solenoid_clamp() {
-    // Sliding carriage + body clamp; foam damping pocket behind flange
-    id = solenoid_body_d + 0.4;
-    od = id + 2*clamp_wall;
-    h = solenoid_body_l + 4;
+    // Holds Adafruit #412 with plunger pointing DOWN (−Z).
+    // Coordinate: cavity centered on XY; Z=0 at plunger exit; body rises +Z.
+    // Mounting-tab face is −Y (back); open front +Y for drop-in.
+    outer_w = cav_w + 2*clamp_wall;
+    outer_d = cav_h + clamp_wall + 8; // back wall + front lip
+    outer_h = cav_l + 6;              // floor + lid lip
+
     difference() {
         union() {
-            // slide plate that rides under rail
-            translate([-clamp_slide_w/2, -od/2 - 8, 0])
-                cube([clamp_slide_w, od + 10, clamp_slide_t]);
-            cylinder(h=h, d=od);
-            // mount flange
-            translate([-12, -od/2 - 3, 0]) cube([24, 4, 8]);
+            // rail slide plate (rides under slotted rail)
+            translate([-clamp_slide_w/2, -outer_d/2 - 6, outer_h/2 - clamp_slide_t/2])
+                cube([clamp_slide_w, 8, clamp_slide_t]);
+            // main cradle shell
+            translate([-outer_w/2, -outer_d/2, 0])
+                cube([outer_w, outer_d, outer_h]);
+            // side ears for M3 through #412 mounting tabs (back face)
+            translate([-outer_w/2 - 3, -outer_d/2, 0])
+                cube([outer_w + 6, 4, outer_h]);
         }
-        translate([0,0,2]) cylinder(h=h, d=id);
-        translate([0,0,-eps]) cylinder(h=3, d=plunger_d + 1.5);
-        translate([0, od/2 - 1, h - 8]) rotate([90,0,0]) cylinder(h=10, d=5);
-        translate([-0.6, 0, -eps]) cube([1.2, od, h + 2*eps]);
-        // M3 through slide → rail slot
-        translate([-6, -od/2 - 5, -eps]) cylinder(h=20, d=m3);
-        translate([6, -od/2 - 5, -eps]) cylinder(h=20, d=m3);
-        // damping foam pocket (underside of flange)
-        translate([-8, -od/2 - 7.5, clamp_slide_t - 2.2])
-            cube([16, 3.5, 2.0]);
-        // flange screws
-        translate([-8, -od/2 - 4, 4]) rotate([-90,0,0]) cylinder(h=10, d=m3);
-        translate([8, -od/2 - 4, 4]) rotate([-90,0,0]) cylinder(h=10, d=m3);
+
+        // rectangular body cavity (snug)
+        translate([-cav_w/2, -cav_h/2 + 1, 3])
+            cube([cav_w, cav_h, cav_l + 2]);
+
+        // open front so frame drops in (keep thin lip at bottom)
+        translate([-cav_w/2 - 0.2, 2, 5])
+            cube([cav_w + 0.4, outer_d, cav_l]);
+
+        // plunger exit (bottom) — Ø5 shaft + tip clearance
+        translate([0, 0, -eps])
+            cylinder(h=5, d=plunger_d + 1.8);
+
+        // wire exit top-back
+        translate([-3, -outer_d/2 - 1, outer_h - 8])
+            cube([6, 10, 5]);
+
+        // M3 elongated slots for #412 mounting tabs (along body L = Z)
+        // Tabs bolt through back wall; span measured along plunger axis.
+        z0 = 3 + cav_l/2;
+        for (dz = [-mount_span/2, mount_span/2]) {
+            hull() {
+                translate([0, -outer_d/2 - 1, z0 + dz - mount_slot_extra])
+                    rotate([-90,0,0]) cylinder(h=12, d=mount_hole_d);
+                translate([0, -outer_d/2 - 1, z0 + dz + mount_slot_extra])
+                    rotate([-90,0,0]) cylinder(h=12, d=mount_hole_d);
+            }
+        }
+
+        // rail carriage M3 holes
+        translate([-8, -outer_d/2 - 3, outer_h/2])
+            rotate([-90,0,0]) cylinder(h=14, d=m3);
+        translate([8, -outer_d/2 - 3, outer_h/2])
+            rotate([-90,0,0]) cylinder(h=14, d=m3);
+
+        // foam damping pocket (between slide plate and cradle back)
+        translate([-10, -outer_d/2 - 5.5, outer_h/2 - 4])
+            cube([20, 3.2, 8]);
     }
 }
 
 module damping_pad() {
-    // Soft insert for clamp pocket (print TPU or cut foam to this size)
-    cube([15.5, 3.2, 1.8]);
+    // Matches foam pocket in #412 clamp
+    cube([19.5, 3.0, 7.5]);
 }
 
 module servo_mount() {
@@ -157,7 +195,7 @@ module servo_mount() {
 
 if (part == "tower") arm_tower();
 else if (part == "rail") arm_rail();
-else if (part == "bridge") arm_rail(); // alias
+else if (part == "bridge") arm_rail();
 else if (part == "solenoid_clamp") solenoid_clamp();
 else if (part == "servo_mount") servo_mount();
 else if (part == "damping_pad") damping_pad();
@@ -166,10 +204,10 @@ else {
     translate([base_l/2 - 11, base_w/2 - 11, base_t + 22 + key_height])
         arm_rail();
     for (i = [0:2])
-        translate([base_l/2 - 11 + reach + 20 + i * key_pitch,
-                   base_w/2 - 11 + 11,
-                   base_t + 18 + key_height])
+        translate([base_l/2 - 11 + reach + 24 + i * key_pitch,
+                   base_w/2,
+                   base_t + 14 + key_height])
             solenoid_clamp();
-    translate([0, -70, 0]) servo_mount();
-    translate([40, -70, 0]) damping_pad();
+    translate([0, -80, 0]) servo_mount();
+    translate([50, -80, 0]) damping_pad();
 }

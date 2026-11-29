@@ -10,9 +10,9 @@ QUANTITY (one full 3-key kit)
 1× enclosure_lid.stl
 1× arm_tower.stl
 1× arm_rail.stl                 (slotted rail for 3 sliding clamps)
-3× solenoid_clamp.stl
-3× quiet_plunger_tip.stl        (or plunger_tip.stl hard tip)
-3× damping_pad.stl              (or cut foam to pocket size)
+3× solenoid_clamp.stl           (Adafruit #412 rectangular cradle)
+3× quiet_plunger_tip.stl        (or plunger_tip.stl hard tip; Ø5 shaft)
+3× damping_pad.stl              (or cut foam to pocket size ~20×3×8 mm)
 3× key_saddle_*.stl             (match your key widths; often 3× 1u)
 1× sensor_holder.stl
 1× sensor_suction_ring.stl      (optional with suction cup)
@@ -33,7 +33,8 @@ enclosure_base       — outer floor flat on bed
 enclosure_lid        — outer top face up
 arm_tower            — large base flat on bed
 arm_rail             — largest flat face on bed
-solenoid_clamp       — slide plate flat on bed
+solenoid_clamp       — slide plate flat on bed (#412 open-frame, plunger exit down when mounted)
+HARDWARE NOTE: Adafruit #412 = 34.4×14×17 mm envelope; M3 through tab slots (28 mm span ±2 mm)
 quiet_plunger_tip    — standing on shaft end (pocket up)
 key_saddle_*         — plate flat (socket up)
 sensor_holder        — flange flat on bed

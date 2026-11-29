@@ -36,7 +36,9 @@ You will:
 | What | How many | Why |
 | --- | ---: | --- |
 | ESP32 DevKit V1 board | 1 | The brain |
-| 12 V push solenoids (~20 mm round body) | 3 | The fingers that press keys |
+| **Adafruit #412** Small Push-Pull Solenoid **12 V** | 3 | Rectangular open-frame fingers ([product page](https://www.adafruit.com/product/412)) — **not** round cans |
+| **1×19 female headers (2.54 mm)** | **2** | Socket the ESP32 onto the carrier PCB |
+| **Male pin header strip (2.54 mm, 40-pin breakaway)** | **1** | Snap into shorter rows for OLED, buttons, SD, sensor, 5 V |
 | Logic-level MOSFETs (IRLZ44N **or** AO3400 modules) | 3 | Switches that let 12 V flow safely |
 | 1N4007 diodes | 3 | Protects the circuit when a solenoid turns off |
 | 220 Ω resistors | 3 | Gate resistors |
@@ -52,8 +54,8 @@ You will:
 | M3 screws & nuts, rubber feet, double-sided tape | assorted | Holding plastic together |
 | Optional: 20 mm suction cup | 1 | Holds the light sensor on the monitor |
 
-**Why 12 V solenoids?**  
-Three keys may press at the same time. 12 V solenoids push harder through the plastic tips. A 3 A (or bigger) 12 V brick can feed all three. The buck converter makes a gentle 5 V for the ESP32 so the board stays happy.
+**Why Adafruit #412 (12 V)?**  
+It’s a small rectangular open-frame push-pull with a return spring and mounting tabs (~**34.4 × 14 × 17 mm**, Ø5 mm plunger). Three keys may press together; a **≥3 A** 12 V brick feeds all three (~0.3 A each). The buck converter makes a gentle 5 V for the ESP32.
 
 A full spreadsheet lives in `pcb/BOM.csv`.
 
@@ -61,8 +63,8 @@ A full spreadsheet lives in `pcb/BOM.csv`.
 
 If you want fewer messy wires:
 
-1. Open `pcb/peko_carrier_gerbers.zip`
-2. Upload that zip at [JLCPCB](https://jlcpcb.com/) (or similar)
+1. Upload **`pcb/peko_carrier_gerbers.zip`** at [JLCPCB](https://jlcpcb.com/) (or similar)
+2. Also buy **2× 1×19 female headers** + **one male header strip** (see parts table)
 3. Order **2-layer**, **1.6 mm**, default copper is fine
 4. Board size is about **100 × 70 mm**
 5. Solder the through-hole parts yourself using `pcb/BOM.csv`
@@ -181,11 +183,12 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 2. **Arm tower + rail**  
    - Stand `arm_tower` on the desk behind the keyboard.  
    - Bolt `arm_rail` to the tower height slot (M3). Raise or lower so tips barely clear the keys.  
-   - Slide **three** `solenoid_clamp`s onto the rail slot. Space them to match your three keys (about 19 mm apart for normal 1u keys). Tighten.
+   - Slide **three** `solenoid_clamp`s (Adafruit **#412** shaped) onto the rail slot. Space them ~19 mm apart for normal 1u keys. Tighten.  
+   - Drop each #412 into its cradle with the **plunger pointing down**. Bolt the frame’s mounting tabs through the clamp’s M3 slots (slots forgive small pitch differences).
 
 3. **Soft tips**  
    - Press a foam/rubber disc into each `quiet_plunger_tip` pocket.  
-   - Push each tip onto a solenoid plunger.  
+   - Push each tip onto the Ø5 mm plunger.  
    - Drop a `damping_pad` (or foam scrap) into each clamp’s foam pocket.
 
 4. **Key saddles**  
@@ -294,7 +297,7 @@ Try a slow practice range first (Practice start/end % and slow-mo in settings).
 
 ## Quick checklist
 
-- [ ] Parts ordered (3 solenoids, ESP32, MOSFETs, 12 V ≥3 A, buck, OLED, SD, sensor)  
+- [ ] Parts ordered (3× Adafruit #412, ESP32, 2×1×19 female + male header strip, MOSFETs, 12 V ≥3 A, buck, OLED, SD, sensor)  
 - [ ] STLs printed / ordered  
 - [ ] Optional PCB ordered from gerbers zip  
 - [ ] Firmware uploaded; Serial shows `ACK3`  

@@ -49,9 +49,7 @@ Libraries: **U8g2**, **SD** (+ WiFi/WebServer on ESP32).
 
 ## Power (3 solenoids)
 
-**Use 12 V push solenoids** (~20 mm body) on a dedicated **≥3 A 12 V** supply so all three can fire together with enough force through key saddles. A **Mini360 / LM2596 buck (12 V → 5 V)** feeds the ESP32 5 V pin (or Uno). **Common GND** across PSU, MOSFET sources, and MCU. Never power coils from USB or the MCU rail.
-
-5 V solenoids are weaker for real keycaps; only use them for prototypes with a stout 5 V ≥3 A supply (still not from the MCU).
+**Solenoid: [Adafruit #412](https://www.adafruit.com/product/412)** Small Push-Pull **12 V** (rectangular open-frame, DigiKey envelope **34.4 × 14.0 × 17.0 mm**, Ø5 mm shaft, 5.5 mm stroke — not a round 20 mm can). Three on a dedicated **≥3 A 12 V** supply so all can fire together. A **Mini360 / LM2596 buck (12 V → 5 V)** feeds the ESP32 5 V pin (or Uno). **Common GND** across PSU, MOSFET sources, and MCU. Never power coils from USB or the MCU rail.
 
 Servo is **optional** (`ENABLE_SERVO`); default build is solenoids-only.
 
@@ -88,13 +86,15 @@ Stick a **TEMT6000** or LDR module to the screen with the printed **sensor_holde
 | Part | Qty | Notes |
 | --- | --- | --- |
 | ESP32 DevKit V1 | 1 | Primary MCU |
+| 1×19 female header 2.54 mm | 2 | ESP32 sockets on carrier |
+| Male pin header strip 2.54 mm (40-pin) | 1 | Break for OLED/BTN/OPT/SD/5V |
 | Arduino Uno (optional lite) | 0–1 | USB-only build |
 | IRLZ44N (or AO3400 module) | 3 | Logic-level MOSFET |
 | 1N4007 flyback diode | 3 | Across each coil |
 | 220 Ω gate resistor | 3 | Series |
 | 10 kΩ pulldown | 3 | Gate → GND |
-| 12 V push solenoid ~Ø20 mm | 3 | Prefer 12 V over 5 V |
-| 12 V PSU ≥3 A | 1 | All coils simultaneous |
+| Adafruit #412 12 V solenoid | 3 | 34.4×14×17 mm open-frame |
+| 12 V PSU ≥3 A | 1 | All coils simultaneous (~0.3 A each) |
 | Buck 12→5 V (Mini360/LM2596) | 1 | MCU 5 V |
 | SSD1306 OLED 0.96" I2C | 1 | |
 | Tactile buttons 12×12 | 3 | |
@@ -102,7 +102,7 @@ Stick a **TEMT6000** or LDR module to the screen with the printed **sensor_holde
 | TEMT6000 or LDR module | 1 | Optical sync |
 | KF301-2P screw terminals | 4 | VIN + 3 coils (PCB) |
 | 100 µF 25 V + 10 µF 16 V | 1+1 | Bulk caps |
-| Carrier PCB `pcb/` | 1 | Or jumper-wire protoboard |
+| Carrier PCB `pcb/` | 1 | Gerbers: `pcb/peko_carrier_gerbers.zip` |
 | M3 screws/nuts, rubber feet, tape | assorted | |
 | Foam/rubber discs ~5×2 mm | 3 | Quiet tip pads |
 | 20 mm suction cup | 0–1 | Sensor mount |
@@ -160,7 +160,7 @@ STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `
 | --- | --- |
 | `enclosure_base/lid` | ESP32 + carrier PCB box |
 | `arm_tower` + `arm_rail` | Slotted rail for 3 sliding clamps |
-| `solenoid_clamp` ×3 | Clamps + foam damping pocket |
+| `solenoid_clamp` ×3 | Adafruit #412 cradle (~30×34.5×36.9 mm print) + M3 tab slots + foam pocket |
 | `damping_pad` ×3 | TPU/foam insert |
 | `quiet_plunger_tip` ×3 | Pocket for rubber/foam pad |
 | `key_saddle_*` ×3 | Strike targets |

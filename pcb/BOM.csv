@@ -1,18 +1,21 @@
 Designator,Qty,Part,Footprint/notes,LCSC/DigiKey hint
-U1,1,ESP32 DevKit V1 (or WROOM-32 module on headers),Dual 19-pin 2.54mm female headers,ESP32-DevKitC
-Q1-Q3,3,IRLZ44N N-MOSFET logic-level (or AO3400 SMD),TO-220,C433562 / IRLZ44NPBF
+U1,1,ESP32 DevKit V1,Sockets onto J_ESP_L/R,ESP32-DevKitC
+J_ESP_L,1,1×19 female header 2.54mm,ESP32 left row,C124407
+J_ESP_R,1,1×19 female header 2.54mm,ESP32 right row,C124407
+HDR_BREAK,1,Male pin header strip 2.54mm (40-pin breakaway),Cut for OLED/BTN/OPT/SD/5V + spares,C124327 / generic
+Q1-Q3,3,IRLZ44N N-MOSFET logic-level (or AO3400 module),TO-220,C433562 / IRLZ44NPBF
 D1-D3,3,1N4007 flyback diode,DO-41,C2480
 R1-R3,3,220Ω gate series resistor,1/4W axial,C17417
 R4-R6,3,10kΩ gate pulldown,1/4W axial,C17325
 J_VIN,1,KF301-2P screw terminal (12V in),5.0mm pitch,C2883509
 J_CH0-J_CH2,3,KF301-2P screw terminal (coil out),5.0mm pitch,C2883509
-J_ESP_L/R,2,1×19 female header 2.54mm,for DevKit,C124407
-J_OLED,1,1×4 male header,OLED VCC/GND/SCL/SDA,C124327
-J_BTN,1,1×4 male header,UP/DN/SEL/GND,C124327
-J_OPT,1,1×3 male header,VCC/ADC/GND optical,C124326
-J_SD,1,1×6 male header or microSD slot breakout,SPI, —
-J_5V,1,1×2 male header,buck 5V out → ESP VIN/5V, —
+J_OLED,1,1×4 male header (from strip),OLED VCC/GND/SCL/SDA,—
+J_BTN,1,1×4 male header (from strip),UP/DN/SEL/GND,—
+J_OPT,1,1×3 male header (from strip),VCC/ADC/GND optical,—
+J_SD,1,1×6 male header (from strip) or microSD breakout,SPI,—
+J_5V,1,1×2 male header (from strip),buck 5V → ESP 5V,—
 C1,1,100µF 25V electrolytic (12V rail bulk),radial,C43531
 C2,1,10µF 16V (5V rail),radial,C15850
-MH1-MH4,4,M3 mounting hole,3.2mm NPTH, —
-PCB,1,peko_carrier 100×70mm 2-layer FR-4,JLCPCB from gerbers zip, —
+MH1-MH4,4,M3 mounting hole,3.2mm NPTH,—
+PCB,1,peko_carrier 100×70mm 2-layer FR-4,Order with pcb/peko_carrier_gerbers.zip,—
+SOL1-SOL3,3,Adafruit #412 Small Push-Pull Solenoid 12V,34.4×14×17 mm open-frame,Adafruit 412 / DigiKey 1528-1551-ND

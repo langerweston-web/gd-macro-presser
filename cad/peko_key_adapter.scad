@@ -21,7 +21,7 @@ socket_d = 7.2;
 socket_depth = 2.2;
 
 /* [Quiet plunger tip — pocket for rubber/foam pad] */
-plunger_shaft_d = 4.0;
+plunger_shaft_d = 5.0;   // Adafruit #412 shaft Ø5.0 mm
 tip_od = 7.0;
 tip_len = 12.0;
 tip_bore = plunger_shaft_d + 0.15;
