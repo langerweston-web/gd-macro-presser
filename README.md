@@ -92,9 +92,13 @@ flags: bit0=down, bit1=player2, bits2-3=button (0=jump,1=left,2=right)
 
 ---
 
-## 3D-printed parts (`cad/stl/`)
+## 3D-printed parts (`cad/`)
 
-**No printer?** Order from [JLC3DP](https://jlc3dp.com/) / [Craftcloud](https://craftcloud.com/) — parts are split small/cheap. PLA or PETG, **0.2 mm** layers, **15–20%** infill, **no supports** for listed parts if oriented as below.
+![Assembly overview](cad/previews/assembly_preview.png)
+
+STLs live in `cad/stl/`, OpenSCAD sources and `PRINT_NOTES.txt` in `cad/`, per-part renders in `cad/previews/`.
+
+**No printer?** Order from [JLC3DP](https://jlc3dp.com/) / [Craftcloud](https://craftcloud.com/) — parts are split small/cheap. PLA or PETG, **0.2 mm** layers, **15–20%** infill, **no supports** for listed parts if oriented as below. See `cad/PRINT_NOTES.txt` for quantities and bed orientation.
 
 | STL | Bounding box (mm) | Orient / notes |
 | --- | --- | --- |
@@ -109,7 +113,7 @@ flags: bit0=down, bit1=player2, bits2-3=button (0=jump,1=left,2=right)
 | `key_saddle_spacebar_6_25u.stl` | 114.7 × 18.0 × 6.9 | Spacebar; lightening holes |
 | `plunger_tip.stl` | 8.0 × 8.0 × 10.0 | Press-fit on solenoid shaft → seats in saddle socket |
 
-Parametric sources: `cad/peko_enclosure.scad`, `peko_arm.scad`, `peko_key_adapter.scad`. Re-export: `cad/export_stls.sh`.
+Parametric sources: `cad/peko_enclosure.scad`, `cad/peko_arm.scad`, `cad/peko_key_adapter.scad`. Re-export: `cad/export_stls.sh`. Previews: `cad/previews/*.png`.
 
 **Key adapter:** saddle sits on the keycap (tape and/or lips). Solenoid tip (or `plunger_tip.stl`) hits the centered socket so strikes stay square. Edit `key_units`, `plunger_shaft_d`, etc. at the top of `peko_key_adapter.scad`.
 
