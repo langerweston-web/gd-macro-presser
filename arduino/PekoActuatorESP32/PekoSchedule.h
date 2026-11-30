@@ -4,7 +4,9 @@
  * Precomputes fire times (µs from attempt start) and drives solenoids from a
  * high-priority FreeRTOS task on core 1 using esp_timer_get_time().
  *
- * Kick-and-hold: LEDC PWM — 100% for kickMs, then holdDuty, then off.
+ * Kick-and-hold: LEDC PWM ≥20 kHz — 100% for kickMs, then holdDuty.
+ * Quiet mode (per channel): same kick/hold, then soft-duty near end of
+ * stroke and a PWM ramp-down on release (softer landing; adds latency).
  */
 #include <Arduino.h>
 #include <esp_timer.h>
@@ -53,10 +55,19 @@ public:
   // Release lead: release this many µs early (optional)
   uint32_t releaseLeadUs = 0;
 
-  // Kick-and-hold PWM
+  // Kick-and-hold PWM (always ≥20 kHz LEDC — no audible whine)
   bool kickHoldEn = true;
   uint16_t kickMs = 8;       // full-power window
   uint8_t holdDuty = 140;    // 0–255 after kick
+  static constexpr uint32_t kPwmHz = 25000;
+
+  // Quiet mode — per channel, default OFF (adds a few ms; recalibrate)
+  bool quietEn[kChannels] = {false, false, false};
+  uint16_t quietKickMs = 6;     // mild kick when quiet
+  uint8_t quietHoldPct = 45;    // hold % of full (→ duty)
+  uint16_t quietRampMs = 5;     // release soft-landing ramp
+  uint8_t quietSoftPct = 28;    // near end-of-stroke soft hold %
+  uint16_t quietSoftAfterMs = 10; // after kick+this → soft hold
 
   // Calibration
   volatile bool calibActive = false;
@@ -82,15 +93,34 @@ public:
   uint8_t pins[kChannels] = {25, 26, 27};
   bool downState[kChannels] = {false, false, false};
   int64_t kickUntilUs[kChannels] = {0, 0, 0};
+  int64_t pressStartUs[kChannels] = {0, 0, 0};
+  int64_t softUntilUs[kChannels] = {0, 0, 0};
+  bool rampActive[kChannels] = {false, false, false};
+  int64_t rampStartUs[kChannels] = {0, 0, 0};
+  uint8_t rampFromDuty[kChannels] = {0, 0, 0};
+  uint8_t curDuty[kChannels] = {0, 0, 0};
+
+  uint8_t quietHoldDuty() const {
+    uint16_t d = (uint16_t)quietHoldPct * 255 / 100;
+    if (d > 255) d = 255;
+    return (uint8_t)d;
+  }
+  uint8_t quietSoftDuty() const {
+    uint16_t d = (uint16_t)quietSoftPct * 255 / 100;
+    if (d > 255) d = 255;
+    return (uint8_t)d;
+  }
 
   void begin(const uint8_t pinList[kChannels]) {
     memcpy(pins, pinList, kChannels);
     if (!lock) lock = xSemaphoreCreateMutex();
     for (uint8_t i = 0; i < kChannels; i++) {
-      ledcSetup(pwmCh[i], 20000, 8); // 20 kHz, 8-bit
+      ledcSetup(pwmCh[i], kPwmHz, 8); // ≥20 kHz, 8-bit
       ledcAttachPin(pins[i], pwmCh[i]);
       ledcWrite(pwmCh[i], 0);
       downState[i] = false;
+      rampActive[i] = false;
+      curDuty[i] = 0;
     }
     if (!task) {
       xTaskCreatePinnedToCore(
@@ -212,35 +242,87 @@ public:
     if (lock) xSemaphoreGive(lock);
   }
 
+  void setDuty(uint8_t ch, uint8_t duty) {
+    curDuty[ch] = duty;
+    ledcWrite(pwmCh[ch], duty);
+  }
+
   void drive(uint8_t ch, bool down) {
     if (ch >= kChannels) return;
     if (down) {
       fireCount++;
-      ledcWrite(pwmCh[ch], 255);
+      rampActive[ch] = false;
       downState[ch] = true;
-      if (kickHoldEn && kickMs > 0) {
-        kickUntilUs[ch] = esp_timer_get_time() + (int64_t)kickMs * 1000;
+      pressStartUs[ch] = esp_timer_get_time();
+      bool q = quietEn[ch];
+      uint16_t kMs = q ? quietKickMs : kickMs;
+      uint8_t hold = q ? quietHoldDuty() : holdDuty;
+      setDuty(ch, 255);
+      if ((kickHoldEn || q) && kMs > 0) {
+        kickUntilUs[ch] = pressStartUs[ch] + (int64_t)kMs * 1000;
+        softUntilUs[ch] = q
+          ? (kickUntilUs[ch] + (int64_t)quietSoftAfterMs * 1000)
+          : 0;
       } else {
         kickUntilUs[ch] = 0;
-        if (kickHoldEn) ledcWrite(pwmCh[ch], holdDuty);
+        softUntilUs[ch] = 0;
+        if (kickHoldEn || q) setDuty(ch, hold);
       }
     } else {
-      ledcWrite(pwmCh[ch], 0);
-      downState[ch] = false;
-      kickUntilUs[ch] = 0;
+      // Soft release ramp in quiet mode; hard off otherwise
+      if (quietEn[ch] && quietRampMs > 0 && curDuty[ch] > 0) {
+        rampActive[ch] = true;
+        rampStartUs[ch] = esp_timer_get_time();
+        rampFromDuty[ch] = curDuty[ch];
+        downState[ch] = false;
+        kickUntilUs[ch] = 0;
+        softUntilUs[ch] = 0;
+      } else {
+        rampActive[ch] = false;
+        setDuty(ch, 0);
+        downState[ch] = false;
+        kickUntilUs[ch] = 0;
+        softUntilUs[ch] = 0;
+      }
     }
   }
 
   void releaseAll() {
-    for (uint8_t i = 0; i < kChannels; i++) drive(i, false);
+    for (uint8_t i = 0; i < kChannels; i++) {
+      rampActive[i] = false;
+      drive(i, false);
+      setDuty(i, 0);
+    }
   }
 
   void serviceKickHold() {
     int64_t now = esp_timer_get_time();
     for (uint8_t i = 0; i < kChannels; i++) {
-      if (downState[i] && kickUntilUs[i] != 0 && now >= kickUntilUs[i]) {
-        ledcWrite(pwmCh[i], holdDuty);
+      // Release soft-landing ramp
+      if (rampActive[i]) {
+        int64_t dur = (int64_t)quietRampMs * 1000;
+        if (dur < 1) dur = 1;
+        int64_t elapsed = now - rampStartUs[i];
+        if (elapsed >= dur) {
+          rampActive[i] = false;
+          setDuty(i, 0);
+        } else {
+          uint8_t d = (uint8_t)((int64_t)rampFromDuty[i] * (dur - elapsed) / dur);
+          setDuty(i, d);
+        }
+        continue;
+      }
+      if (!downState[i]) continue;
+      bool q = quietEn[i];
+      uint8_t hold = q ? quietHoldDuty() : holdDuty;
+      if (kickUntilUs[i] != 0 && now >= kickUntilUs[i]) {
+        setDuty(i, hold);
         kickUntilUs[i] = 0;
+      }
+      // Near end of stroke: drop to soft duty (quiet only)
+      if (q && softUntilUs[i] != 0 && now >= softUntilUs[i]) {
+        setDuty(i, quietSoftDuty());
+        softUntilUs[i] = 0;
       }
     }
   }

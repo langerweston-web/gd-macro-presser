@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.6.1
+
+- **Longer finger levers (“hands”):** tip reaches **~30 mm** past the front wall; finger-like tapered shape; pitch still 19.05 mm
+- Lever math: \(L_\mathrm{in}=38\,\mathrm{mm}\), \(L_\mathrm{out}=46\,\mathrm{mm}\), ratio ≈ **1.21** → ~3.9 mm tip travel; force similar to v2.6.0; **+4–8 ms** inertia — recalibrate
+- More quieting: 10–12 mm foam foot pockets, optional foam base mat outline, tip foam pocket + `soft_tip_tpu`; felt stop pads kept/shown in previews
+- **Quiet mode** (per channel, default OFF): kick → 25 kHz PWM hold → soft duty → release ramp; OLED Calibrate + web Timing + CFG7
+- STLs: updated `finger_lever` / `square_body`; new `soft_tip_tpu`, `foam_base_mat`
+
 ## v2.6.0
 
 - **Square finger-lever body** (~120×120×53 mm): 3× #412 solenoids inside; pivoting levers tap keys at 19.05 mm pitch — **no protruding arm**

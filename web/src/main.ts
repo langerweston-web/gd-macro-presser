@@ -177,6 +177,22 @@ function render() {
         <label>Fixed timing buffer (ms) <b id="fbv">${s?.fixedBufferMs ?? 10}</b></label>
         <input id="fixedBuffer" type="range" min="0" max="50" step="1" value="${s?.fixedBufferMs ?? 10}" />
         <p class="hint">Default 10 ms — mod sends each live press early; device fires at target−lead. 0 = off. Match the Geode <code>fixed-buffer-ms</code> setting.</p>
+        <h3 style="margin-top:14px">Quiet mode (soft landing)</h3>
+        <p class="hint">Kick → PWM hold @ 25 kHz → soft duty → ramp on release. Adds latency — recalibrate after enabling. Default OFF.</p>
+        <div class="row">
+          ${[0, 1, 2]
+            .map(
+              (ch) =>
+                `<label><input id="quiet${ch}" type="checkbox" ${(s?.quietEn?.[ch] ?? 0) ? 'checked' : ''}/> Quiet CH${ch}</label>`,
+            )
+            .join('')}
+        </div>
+        <label>Quiet kick (ms) <b id="qkv">${s?.quietKickMs ?? 6}</b></label>
+        <input id="quietKick" type="range" min="0" max="40" value="${s?.quietKickMs ?? 6}" />
+        <label>Quiet hold (%) <b id="qhv">${s?.quietHoldPct ?? 45}</b></label>
+        <input id="quietHold" type="range" min="10" max="100" value="${s?.quietHoldPct ?? 45}" />
+        <label>Release ramp (ms) <b id="qrv">${s?.quietRampMs ?? 5}</b></label>
+        <input id="quietRamp" type="range" min="0" max="40" value="${s?.quietRampMs ?? 5}" />
         <div class="map-grid" style="margin-top:10px">
           ${[0, 1, 2]
             .map((ch) => {
@@ -276,6 +292,9 @@ function wire() {
   bindRange('holdDuty', 'hdv', (n) => String(n));
   bindRange('releaseLeadUs', 'rlv', (n) => String(n));
   bindRange('fixedBuffer', 'fbv', (n) => String(n));
+  bindRange('quietKick', 'qkv', (n) => String(n));
+  bindRange('quietHold', 'qhv', (n) => String(n));
+  bindRange('quietRamp', 'qrv', (n) => String(n));
   for (const ch of [0, 1, 2]) {
     bindRange(`lead${ch}`, `luv${ch}`, (n) => String(n));
     document.getElementById(`btn-calib${ch}`)?.addEventListener('click', () => runCalib(ch));
@@ -467,6 +486,12 @@ async function saveSettings() {
       holdDuty: val('holdDuty'),
       releaseLeadUs: val('releaseLeadUs'),
       fixedBuffer: val('fixedBuffer'),
+      quiet0: (document.getElementById('quiet0') as HTMLInputElement)?.checked ? '1' : '0',
+      quiet1: (document.getElementById('quiet1') as HTMLInputElement)?.checked ? '1' : '0',
+      quiet2: (document.getElementById('quiet2') as HTMLInputElement)?.checked ? '1' : '0',
+      quietKick: val('quietKick'),
+      quietHold: val('quietHold'),
+      quietRamp: val('quietRamp'),
       lead0: val('lead0'),
       lead1: val('lead1'),
       lead2: val('lead2'),

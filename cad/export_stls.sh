@@ -29,6 +29,8 @@ run "$ROOT/peko_square_fingers.scad" body square_body.stl
 run "$ROOT/peko_square_fingers.scad" lid enclosure_lid.stl
 run "$ROOT/peko_square_fingers.scad" finger finger_lever.stl
 run "$ROOT/peko_square_fingers.scad" insert solenoid_insert_412.stl
+run "$ROOT/peko_square_fingers.scad" soft_tip soft_tip_tpu.stl
+run "$ROOT/peko_square_fingers.scad" foam_mat foam_base_mat.stl
 run "$ROOT/peko_square_fingers.scad" shim height_shim_2mm.stl -D 'shim_t=2'
 run "$ROOT/peko_square_fingers.scad" shim height_shim_4mm.stl -D 'shim_t=4'
 
@@ -59,6 +61,8 @@ preview "$ROOT/peko_square_fingers.scad" square_body.png -D 'part="body"'
 preview "$ROOT/peko_square_fingers.scad" enclosure_lid.png -D 'part="lid"'
 preview "$ROOT/peko_square_fingers.scad" finger_lever.png -D 'part="finger"'
 preview "$ROOT/peko_square_fingers.scad" solenoid_insert_412.png -D 'part="insert"'
+preview "$ROOT/peko_square_fingers.scad" soft_tip_tpu.png -D 'part="soft_tip"'
+preview "$ROOT/peko_square_fingers.scad" foam_base_mat.png -D 'part="foam_mat"'
 preview "$ROOT/peko_square_fingers.scad" cutaway.png -D 'part="cutaway"'
 preview "$ROOT/assembly_preview.scad" assembly_preview.png
 preview "$ROOT/peko_square_fingers.scad" height_shim_2mm.png -D 'part="shim"' -D 'shim_t=2'

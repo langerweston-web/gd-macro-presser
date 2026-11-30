@@ -53,7 +53,9 @@ You will:
 | microSD SPI module + microSD card (FAT32) | 1 | Stores macros |
 | TEMT6000 or LDR light sensor module | 1 | Sees the flash on screen |
 | Screw terminals, jumper wires, breadboard **or** the custom PCB | — | Connecting things |
-| Foam/rubber discs ~5 mm wide × 2 mm thick | 3 | Soft tips on lever stubs |
+| Foam/rubber discs ~**5 mm × 2 mm** | 3 | Soft tip faces (or print `soft_tip_tpu` in TPU) |
+| **Adhesive foam/rubber feet ~10–12 mm** | **4** | Corner bumper pockets under the square body |
+| Optional thin foam sheet ~110×110×1–2 mm | 1 | Base mat (use `foam_base_mat.stl` as cut guide) |
 | **Adhesive felt/rubber dots ~6–8 mm** | **≥24** | Quiet end stops (lever + plunger, top & bottom) — furniture-pad packs work |
 | M3 × 8–12 screws | ~12 | Lid + **3× solenoid inserts** into bay pattern |
 | M3 screws & nuts, rubber feet, double-sided tape | assorted | Holding plastic together |
@@ -86,7 +88,9 @@ Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local lib
 | --- | ---: | --- |
 | `square_body.stl` | 1 | ≈ **120 × 120 × 53 mm** — generic solenoid bays + pad pockets |
 | `enclosure_lid.stl` | 1 | OLED window + 3 buttons |
-| `finger_lever.stl` | **3** | One per channel; Ø5 tip stub + pad pockets |
+| `finger_lever.stl` | **3** | Long finger (~30 mm past front); Ø5 tip + foam/felt pockets |
+| `soft_tip_tpu.stl` | **3** | Optional TPU soft tip (or foam disc in tip pocket) |
+| `foam_base_mat.stl` | 0–1 | Cut guide / optional TPU mat under the body |
 | `solenoid_insert_412.stl` | **3** | #412 mount insert (swap this STL to change actuators later) |
 | `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet |
 | `quiet_plunger_tip.stl` | 3 | |
@@ -189,12 +193,14 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 ## Step 4 — Assemble the 3D parts
 
-1. **Quiet stop pads (do this first — cuts the click)**  
+1. **Quiet stop pads + feet (do this first — cuts the click)**  
    - Stick **adhesive felt/rubber dots (~6–8 mm)** into every recessed pad pocket:  
-     - On each `finger_lever`: plunger strike face, underside of strike block, tip-arm top & bottom.  
-     - On `square_body` travel stops: top & bottom stops for each lever (input side and tip side).  
+     - On each `finger_lever`: plunger strike face, underside of strike block, tip-arm stop faces.  
+     - On `square_body` travel stops: top & bottom (input side + near front exit).  
      - On each `solenoid_insert_412`: plunger extend (front) and retract (rear) pockets.  
-   - Trim any overhang so the lever still swings freely. You want the **felt** to hit, not bare plastic.
+   - Press **~5×2 mm foam/rubber discs** into each fingertip pocket, **or** print/fit `soft_tip_tpu` (TPU).  
+   - Stick **4× 10–12 mm foam feet** into the corner recesses under the body; optional thin foam mat in the underside outline.  
+   - Trim any overhang so the lever still swings freely. You want the **felt/foam** to hit, not bare plastic.
 
 2. **Solenoid inserts (swappable mounts)**  
    - Seat each Adafruit **#412** into a `solenoid_insert_412` (**plunger toward −Y / front**). Bolt the #412 tabs to the insert with M3.  
@@ -224,7 +230,7 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 Peek at `cad/previews/assembly_preview.png`, `cutaway.png`, and `square_body.png`.
 
-**Lever note:** tip travel ≈ 3.5–4 mm; extra ≈ 2–4 ms latency vs a direct plunger — run **Calibrate** on the OLED/web (v2.4+) so lead times absorb it.
+**Lever note (v2.6.1):** fingers reach **~30 mm** past the front; \(L_\mathrm{in}/L_\mathrm{out}=38/46\), ratio ≈ **1.21**, tip travel ≈ 3.9 mm. Longer hands add ≈ **4–8 ms** — run **Calibrate** after assembly. Optional **Quiet mode** adds a bit more; recalibrate when you turn it on.
 
 ---
 
@@ -237,7 +243,7 @@ Peek at `cad/previews/assembly_preview.png`, `cutaway.png`, and `square_body.png
 3. Confirm no wobble; a small weight on the box helps on slick desks.  
 4. Plug in **12 V**, then confirm the OLED wakes up.
 
-On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the fingertip should tap. **System** shows FW **2.6.0**.
+On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the long fingertip should tap ~30 mm past the front. **System** shows FW **2.6.1**. Optional: **Calibrate → Quiet0/1/2** for soft landing (recalib after).
 
 ---
 
@@ -367,7 +373,7 @@ Settings sync live to the web UI over WebSocket when a browser is connected.
 | `pekopresser.local` fails | Some Windows setups need Bonjour/mDNS; use the numeric IP from the web UI instead |
 | BLE bridge finds nothing | Adapter on? Close other BLE apps; device name **PekoPresser**; `pip install bleak` |
 | SD empty on device | Card FAT32? Folder `/macros`? File ends with `.pam`? |
-| Too loud | Use quiet tips + foam pads; lower press duration on OLED Duration page |
+| Too loud | Felt stop pads + foam tip discs/`soft_tip_tpu` + 10–12 mm corner feet; enable **Quiet mode** per channel (OLED Calibrate / web Timing) then **re-Calib** (adds a few ms); lower hold % / raise ramp |
 | Wrong keys | Change map preset (platformer vs 2-player); shift the whole body so clamps sit over the right caps |
 | Arm droops / tips too low | Print in PETG or raise body infill/walls; add height shims under feet |
 

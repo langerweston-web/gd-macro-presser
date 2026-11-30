@@ -437,8 +437,8 @@ static void actSync() {
 // -------- Calibrate --------
 static void drawCalib() {
   drawTitle(g_editing ? "Edit lead/us" : "Calibrate");
-  char b[8][36];
-  const char* items[8];
+  char b[14][36];
+  const char* items[14];
   snprintf(b[0], 36, "Run CH0 optical");
   snprintf(b[1], 36, "Run CH1 optical");
   snprintf(b[2], 36, "Run CH2 optical");
@@ -449,11 +449,17 @@ static void drawCalib() {
   snprintf(b[7], 36, "Kick %s %ums d%u",
            g_sched.kickHoldEn ? "ON" : "OFF",
            (unsigned)g_sched.kickMs, (unsigned)g_sched.holdDuty);
-  for (int i = 0; i < 8; i++) items[i] = b[i];
-  clampSel(8);
+  snprintf(b[8], 36, "Quiet0 %s", g_sched.quietEn[0] ? "ON" : "OFF");
+  snprintf(b[9], 36, "Quiet1 %s", g_sched.quietEn[1] ? "ON" : "OFF");
+  snprintf(b[10], 36, "Quiet2 %s", g_sched.quietEn[2] ? "ON" : "OFF");
+  snprintf(b[11], 36, "QKick %ums", (unsigned)g_sched.quietKickMs);
+  snprintf(b[12], 36, "QHold %u%%", (unsigned)g_sched.quietHoldPct);
+  snprintf(b[13], 36, "QRamp %ums", (unsigned)g_sched.quietRampMs);
+  for (int i = 0; i < 14; i++) items[i] = b[i];
+  clampSel(14);
   for (uint8_t i = 0; i < VIS_ROWS; i++) {
     int idx = g_scroll + i;
-    if (idx >= 8) break;
+    if (idx >= 14) break;
     drawListRow(i, idx == g_sel, items[idx]);
   }
   if (g_sched.lastCalib.ok) {
@@ -484,7 +490,6 @@ static void nudgeCalib(int dir) {
     if (v > 50000) v = 50000;
     g_sched.releaseLeadUs = (uint32_t)v;
   } else if (g_sel == 7) {
-    // cycle kick on, then nudge kickMs / holdDuty via sub-field — simplify: toggle + kickMs
     if (!g_editing) {
       g_sched.kickHoldEn = !g_sched.kickHoldEn;
     } else {
@@ -493,6 +498,23 @@ static void nudgeCalib(int dir) {
       if (k > 40) k = 40;
       g_sched.kickMs = (uint16_t)k;
     }
+  } else if (g_sel >= 8 && g_sel <= 10) {
+    g_sched.quietEn[g_sel - 8] = !g_sched.quietEn[g_sel - 8];
+  } else if (g_sel == 11) {
+    int k = (int)g_sched.quietKickMs + dir;
+    if (k < 0) k = 0;
+    if (k > 40) k = 40;
+    g_sched.quietKickMs = (uint16_t)k;
+  } else if (g_sel == 12) {
+    int k = (int)g_sched.quietHoldPct + dir * (g_editing ? 1 : 5);
+    if (k < 10) k = 10;
+    if (k > 100) k = 100;
+    g_sched.quietHoldPct = (uint8_t)k;
+  } else if (g_sel == 13) {
+    int k = (int)g_sched.quietRampMs + dir;
+    if (k < 0) k = 0;
+    if (k > 40) k = 40;
+    g_sched.quietRampMs = (uint16_t)k;
   }
   notifyUi();
 }
@@ -509,6 +531,12 @@ static void actCalib() {
   if (g_sel == 7 && !g_editing) {
     g_sched.kickHoldEn = !g_sched.kickHoldEn;
     notifyConfigChanged();
+    return;
+  }
+  if (g_sel >= 8 && g_sel <= 10) {
+    g_sched.quietEn[g_sel - 8] = !g_sched.quietEn[g_sel - 8];
+    notifyConfigChanged();
+    toast(g_sched.quietEn[g_sel - 8] ? "Quiet ON (+lat)" : "Quiet OFF");
     return;
   }
   g_editing = !g_editing;

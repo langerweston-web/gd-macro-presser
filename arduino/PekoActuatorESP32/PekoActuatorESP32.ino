@@ -143,7 +143,7 @@ uint8_t g_btnPrev = 0x07;
 unsigned long g_btnMs = 0;
 unsigned long g_testReleaseAt = 0;
 uint8_t g_testCh = 0;
-const char* FIRMWARE_VERSION = "2.6.0";
+const char* FIRMWARE_VERSION = "2.6.1";
 
 struct CfgBlob {
   char magic[4]; // CFG5 (CFG4 still loadable)
@@ -166,6 +166,13 @@ struct CfgBlob {
   uint8_t preciseSched;
   // CFG6
   uint16_t fixedBufferMs;
+  // CFG7 quiet mode
+  uint8_t quietEn[3];
+  uint16_t quietKickMs;
+  uint8_t quietHoldPct;
+  uint16_t quietRampMs;
+  uint8_t quietSoftPct;
+  uint16_t quietSoftAfterMs;
 };
 
 struct StatsBlob {
@@ -249,7 +256,7 @@ void saveConfig() {
   if (!g_sdOk) return;
   CfgBlob c;
   memset(&c, 0, sizeof(c));
-  memcpy(c.magic, "CFG6", 4);
+  memcpy(c.magic, "CFG7", 4);
   c.duration = g_pressDurationMs;
   c.preset = g_preset;
   memcpy(c.mapBtn, g_mapBtn, 3);
@@ -272,6 +279,12 @@ void saveConfig() {
   c.releaseLeadUs = g_sched.releaseLeadUs;
   c.preciseSched = g_usePreciseSched ? 1 : 0;
   c.fixedBufferMs = g_fixedBufferMs;
+  for (uint8_t i = 0; i < 3; i++) c.quietEn[i] = g_sched.quietEn[i] ? 1 : 0;
+  c.quietKickMs = g_sched.quietKickMs;
+  c.quietHoldPct = g_sched.quietHoldPct;
+  c.quietRampMs = g_sched.quietRampMs;
+  c.quietSoftPct = g_sched.quietSoftPct;
+  c.quietSoftAfterMs = g_sched.quietSoftAfterMs;
   File f = SD.open("/peko.cfg", FILE_WRITE);
   if (!f) return;
   f.seek(0);
@@ -286,7 +299,7 @@ void loadConfig() {
   CfgBlob c;
   int n = f.read((uint8_t*)&c, sizeof(c));
   f.close();
-  bool ok = n >= 20 && (memcmp(c.magic, "CFG6", 4) == 0 || memcmp(c.magic, "CFG5", 4) == 0 || memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
+  bool ok = n >= 20 && (memcmp(c.magic, "CFG7", 4) == 0 || memcmp(c.magic, "CFG6", 4) == 0 || memcmp(c.magic, "CFG5", 4) == 0 || memcmp(c.magic, "CFG4", 4) == 0 || memcmp(c.magic, "CFG3", 4) == 0 || memcmp(c.magic, "CFG2", 4) == 0);
   if (ok) {
     g_pressDurationMs = c.duration;
     g_preset = c.preset;
@@ -315,8 +328,16 @@ void loadConfig() {
       g_sched.kickHoldEn = c.kickHoldEn != 0;
       g_sched.releaseLeadUs = c.releaseLeadUs;
       g_usePreciseSched = c.preciseSched != 0;
-      if (memcmp(c.magic, "CFG6", 4) == 0 && n >= (int)sizeof(CfgBlob)) {
+      if ((memcmp(c.magic, "CFG6", 4) == 0 || memcmp(c.magic, "CFG7", 4) == 0) && n >= 52) {
         if (c.fixedBufferMs <= 50) g_fixedBufferMs = c.fixedBufferMs;
+      }
+      if (memcmp(c.magic, "CFG7", 4) == 0 && n >= (int)sizeof(CfgBlob)) {
+        for (uint8_t i = 0; i < 3; i++) g_sched.quietEn[i] = c.quietEn[i] != 0;
+        if (c.quietKickMs <= 40) g_sched.quietKickMs = c.quietKickMs ? c.quietKickMs : 6;
+        if (c.quietHoldPct <= 100) g_sched.quietHoldPct = c.quietHoldPct ? c.quietHoldPct : 45;
+        if (c.quietRampMs <= 40) g_sched.quietRampMs = c.quietRampMs;
+        if (c.quietSoftPct <= 100) g_sched.quietSoftPct = c.quietSoftPct ? c.quietSoftPct : 28;
+        if (c.quietSoftAfterMs <= 80) g_sched.quietSoftAfterMs = c.quietSoftAfterMs ? c.quietSoftAfterMs : 10;
       }
     }
   } else {
@@ -1031,6 +1052,9 @@ void factoryReset() {
   g_syncMode = SYNC_BOTH; g_wirelessLatencyMs = 0;
   for (uint8_t i = 0; i < 3; i++) { g_sched.leadUs[i] = 40000; g_latencyMs[i] = 40; g_chPresses[i] = 0; }
   g_sched.kickMs = 8; g_sched.holdDuty = 140; g_sched.kickHoldEn = true;
+  for (uint8_t i = 0; i < 3; i++) g_sched.quietEn[i] = false;
+  g_sched.quietKickMs = 6; g_sched.quietHoldPct = 45; g_sched.quietRampMs = 5;
+  g_sched.quietSoftPct = 28; g_sched.quietSoftAfterMs = 10;
   g_sched.releaseLeadUs = 0; g_usePreciseSched = true;
   g_fixedBufferMs = 10;
   g_sched.lateCount = 0;
@@ -1267,6 +1291,12 @@ String statusJson() {
   json += "\"frame\":" + String(g_hostFrame) + ",";
   json += "\"fixedBufferMs\":" + String(g_fixedBufferMs) + ",";
   json += "\"lateCount\":" + String(g_sched.lateCount) + ",";
+  json += "\"quietEn\":[" + String(g_sched.quietEn[0] ? 1 : 0) + "," + String(g_sched.quietEn[1] ? 1 : 0) + "," + String(g_sched.quietEn[2] ? 1 : 0) + "],";
+  json += "\"quietKickMs\":" + String(g_sched.quietKickMs) + ",";
+  json += "\"quietHoldPct\":" + String(g_sched.quietHoldPct) + ",";
+  json += "\"quietRampMs\":" + String(g_sched.quietRampMs) + ",";
+  json += "\"quietSoftPct\":" + String(g_sched.quietSoftPct) + ",";
+  json += "\"quietSoftAfterMs\":" + String(g_sched.quietSoftAfterMs) + ",";
   json += "\"ssid\":\"" + String(WiFi.getMode()==WIFI_AP ? "PekoActuator" : WiFi.SSID()) + "\",";
   json += "\"mdns\":\"pekopresser.local\",";
   json += "\"wifiMode\":\"" + String(WiFi.getMode()==WIFI_AP ? "AP" : "STA") + "\",";
@@ -1440,6 +1470,14 @@ void handleApiSettings() {
   if (server.hasArg("bleAdv")) setBleAdvertising(server.arg("bleAdv") != "0");
   if (server.hasArg("duration")) g_pressDurationMs = constrain(server.arg("duration").toInt(), 10, 200);
   if (server.hasArg("fixedBuffer")) g_fixedBufferMs = constrain(server.arg("fixedBuffer").toInt(), 0, 50);
+  if (server.hasArg("quiet0")) g_sched.quietEn[0] = server.arg("quiet0") == "1";
+  if (server.hasArg("quiet1")) g_sched.quietEn[1] = server.arg("quiet1") == "1";
+  if (server.hasArg("quiet2")) g_sched.quietEn[2] = server.arg("quiet2") == "1";
+  if (server.hasArg("quietKick")) g_sched.quietKickMs = constrain(server.arg("quietKick").toInt(), 0, 40);
+  if (server.hasArg("quietHold")) g_sched.quietHoldPct = constrain(server.arg("quietHold").toInt(), 10, 100);
+  if (server.hasArg("quietRamp")) g_sched.quietRampMs = constrain(server.arg("quietRamp").toInt(), 0, 40);
+  if (server.hasArg("quietSoft")) g_sched.quietSoftPct = constrain(server.arg("quietSoft").toInt(), 5, 80);
+  if (server.hasArg("quietSoftAfter")) g_sched.quietSoftAfterMs = constrain(server.arg("quietSoftAfter").toInt(), 0, 80);
   for (uint8_t i = 0; i < 3; i++) g_latencyMs[i] = g_sched.leadMs(i);
   saveConfig();
   g_dirty = true;

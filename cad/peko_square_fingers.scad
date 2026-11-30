@@ -1,19 +1,20 @@
 // ============================================================
-// Peko Actuator — SQUARE finger-lever body (v2.6)
+// Peko Actuator — SQUARE finger-lever body (v2.6.1)
 // Everything in one ~120×120 box: ESP32/PCB/OLED/SD + 3× #412
-// solenoids + pivoting finger levers. No protruding arm.
+// solenoids + long pivoting finger levers (hands reach past front).
 //
-// Lever math (side view):
-//   L_in  = 18 mm  (pivot → plunger contact)
-//   L_out = 22 mm  (pivot → fingertip)
-//   ratio = L_out/L_in ≈ 1.22
+// Lever math (side view) — lengthened “hands”:
+//   axle_y = 16 mm from front face → tip past wall ≈ 30 mm
+//   L_in  = 38 mm  (pivot → plunger contact)  [moved attach back]
+//   L_out = 46 mm  (pivot → fingertip)
+//   ratio = L_out/L_in ≈ 1.21
 //   usable plunger stroke ≈ 3.2 mm → tip travel ≈ 3.9 mm
-//   F_tip ≈ F_plunger / 1.22  (slight force reduction, more travel)
-//   Stops limit tip to ~3.5–4.0 mm. Added latency ≈ 2–4 ms
-//   (lever inertia) — v2.4+ lead calib compensates.
+//   F_tip ≈ F_plunger / 1.21  (force held vs short-lever v2.6.0)
+//   Stops limit tip to ~3.5–4.0 mm.
+//   Added latency ≈ 4–8 ms (longer/heavier finger) — recalibrate lead.
 //
-// Exports: body | lid | finger | insert | shim | preview | cutaway
-// Quieting: felt/rubber pad pockets on lever + plunger end stops (top/bottom).
+// Exports: body | lid | finger | insert | shim | soft_tip | foam_mat | preview | cutaway
+// Quieting: felt pads, foam feet, soft tip pocket / TPU tip, Quiet-mode PWM.
 // Solenoid mounts are separate inserts (easy actuator swap later).
 // ============================================================
 
@@ -31,8 +32,10 @@ pcb_l = 100.0;
 pcb_w = 70.0;
 pcb_hole_xy = [[4,4],[4,66],[96,4],[96,66]];
 
-foot_recess = 2.0;
-rubber_foot_d = 11.0;
+foot_recess = 2.4;          // deep enough for 10–12 mm adhesive bumpers
+rubber_foot_d = 12.0;       // pocket Ø for ~10–12 mm foam/rubber feet
+foam_mat_inset = 4.0;       // optional thin foam base mat outline (underside)
+foam_mat_t = 0.8;           // shallow cut so mat seats flush
 m3 = 3.2;
 boss_od = 9.5;
 boss_id = 2.6;
@@ -79,16 +82,22 @@ bay_screw_d = 3.2;
 pad_d = 7.0;               // pocket diameter for 6–8 mm dots
 pad_t = 1.6;               // pocket depth (dot thickness ~1–2 mm)
 
-/* [Lever geometry] */
-L_in = 18.0;               // pivot → plunger pad
-L_out = 22.0;              // pivot → tip center
-lever_t = 3.2;             // thickness (along X / pitch)
-lever_beam_w = 7.0;        // beam height in Z when level
+/* [Lever geometry — long finger / hand] */
+// Tip reaches ~30 mm past the front wall (target 25–35 mm).
+// Pivot moved forward; plunger attach moved back so ratio stays ~1.21
+// (keeps ~3.9 mm tip travel and similar force to the short v2.6.0 lever).
+L_in = 38.0;               // pivot → plunger pad
+L_out = 46.0;              // pivot → tip center
+lever_t = 3.4;             // thickness (along X / pitch)
+lever_beam_w = 7.5;        // beam height in Z near knuckle
 pivot_d = 3.2;             // M3 axle clearance
 tip_stub_d = 5.0;          // press-fit quiet tip (same as #412 shaft)
 tip_stub_len = 8.0;
-axle_y = 20.0;             // from front inner wall to axle center
+tip_foam_d = 5.0;          // ~5 mm foam/rubber disc in tip face
+tip_foam_t = 2.0;          // ~2 mm thick
+axle_y = 16.0;             // absolute Y from front face to axle center
 axle_z = 10.0;             // from floor top to axle center
+// reach_past_front = L_out - axle_y ≈ 30 mm
 finger_slot_clear = 1.2;
 return_hook = true;
 
@@ -97,7 +106,7 @@ shim_t = 2.0;
 shim_foot_d = 14.0;
 
 /* [Export] */
-// "body" | "lid" | "finger" | "insert" | "shim" | "preview" | "cutaway" | "print_orient"
+// "body" | "lid" | "finger" | "insert" | "shim" | "soft_tip" | "foam_mat" | "preview" | "cutaway"
 part = "preview";
 
 eps = 0.05;
@@ -156,9 +165,46 @@ module lid_bosses() {
 }
 
 module foot_recesses() {
+    // 4 corner pockets for 10–12 mm adhesive foam/rubber bumpers
     for (p = screw_pts())
         translate([p[0], p[1], -eps])
             cylinder(h = foot_recess + eps, d = rubber_foot_d);
+}
+
+module foam_mat_outline_cut() {
+    // Shallow underside outline — seat an optional thin foam base mat
+    translate([foam_mat_inset, foam_mat_inset, -eps])
+        rounded_square(outer_size - 2*foam_mat_inset, foam_mat_t + eps,
+                       max(1.0, corner_r - foam_mat_inset));
+}
+
+// Cut template / optional TPU mat — print or use as knife guide
+module foam_base_mat() {
+    difference() {
+        rounded_square(outer_size - 2*foam_mat_inset, 1.5, max(1.0, corner_r - foam_mat_inset));
+        for (p = screw_pts())
+            translate([p[0] - foam_mat_inset, p[1] - foam_mat_inset, -eps])
+                cylinder(h = 2, d = rubber_foot_d + 1.5);
+    }
+}
+
+// Soft tip for TPU (or PLA shell + foam disc) — press onto lever Ø5 stub
+module soft_tip_tpu() {
+    body_h = 7.0;
+    difference() {
+        union() {
+            cylinder(h = body_h, d = tip_stub_d + 2.4);
+            // striking face flange
+            translate([0, 0, body_h - 1.2])
+                cylinder(h = 1.2, d = tip_stub_d + 3.2);
+        }
+        // press-fit onto lever stub
+        translate([0, 0, -eps])
+            cylinder(h = body_h - tip_foam_t - 0.4, d = tip_stub_d + 0.15);
+        // face pocket for ~5×2 mm foam/rubber disc (also soft when printed in TPU)
+        translate([0, 0, body_h - tip_foam_t])
+            cylinder(h = tip_foam_t + eps, d = tip_foam_d + 0.2);
+    }
 }
 
 module port_cuts() {
@@ -279,15 +325,15 @@ module pad_pocket(d = pad_d, t = pad_t) {
 }
 
 module finger_slots() {
-    // Floor + front wall slots so tips reach keys
+    // Floor + front wall slots — long fingers exit and hang over the keys
     for (i = [0:2]) {
         cx = ch_x(i);
         // Floor slot from front lip back past axle
-        translate([cx - (lever_t + 2)/2, wall - eps, -eps])
-            cube([lever_t + 2, axle_y + 8, floor_t + 2*eps]);
-        // Front wall notch
-        translate([cx - (lever_t + 2.5)/2, -eps, -eps])
-            cube([lever_t + 2.5, wall + 2*eps, axle_z + 8]);
+        translate([cx - (lever_t + 2.4)/2, wall - eps, -eps])
+            cube([lever_t + 2.4, axle_y + 10, floor_t + 2*eps]);
+        // Front wall notch (taller for finger swing)
+        translate([cx - (lever_t + 3)/2, -eps, -eps])
+            cube([lever_t + 3, wall + 2*eps, axle_z + 10]);
     }
 }
 
@@ -325,20 +371,21 @@ module return_spring_bosses() {
 }
 
 module travel_stops() {
-    // Bottom + top hard stops for lever arms (felt dots sit in pockets)
+    // Bottom + top hard stops (felt dots in pockets).
+    // Tip-arm stops sit just inside the front wall — not out at the fingertip.
     for (i = [0:2]) {
         cx = ch_x(i);
         // Bottom stop under input arm (plunger side)
         translate([cx - 4.5, axle_y + L_in - 4, floor_t])
             cube([9, 8, 3.8]);
-        // Bottom stop under tip arm (near floor slot)
-        translate([cx - 4.5, axle_y - L_out + 2, floor_t])
+        // Bottom stop under tip arm near front exit
+        translate([cx - 4.5, wall + 1.5, floor_t])
             cube([9, 7, 3.2]);
-        // Top stop bar segment (above input arm) — hangs from return crossbar region
+        // Top stop above input arm
         translate([cx - 4.5, axle_y + L_in - 4, floor_t + axle_z + 7])
             cube([9, 8, 3.5]);
-        // Top stop above tip arm
-        translate([cx - 4.5, axle_y - L_out + 2, floor_t + axle_z + 6])
+        // Top stop above tip arm near front exit
+        translate([cx - 4.5, wall + 1.5, floor_t + axle_z + 6])
             cube([9, 7, 3.5]);
     }
 }
@@ -347,17 +394,13 @@ module stop_pad_pockets() {
     // Recesses for adhesive felt/rubber dots (~6–8 mm) on every end stop
     for (i = [0:2]) {
         cx = ch_x(i);
-        // Lever input arm — bottom stop (upward-facing pocket)
         translate([cx, axle_y + L_in, floor_t + 3.8 - pad_t])
             pad_pocket();
-        // Lever tip arm — bottom stop
-        translate([cx, axle_y - L_out + 5, floor_t + 3.2 - pad_t])
+        translate([cx, wall + 5, floor_t + 3.2 - pad_t])
             pad_pocket();
-        // Lever input arm — top stop (downward-facing: cut from below into top bar)
         translate([cx, axle_y + L_in, floor_t + axle_z + 7 - eps])
             pad_pocket();
-        // Lever tip arm — top stop
-        translate([cx, axle_y - L_out + 5, floor_t + axle_z + 6 - eps])
+        translate([cx, wall + 5, floor_t + axle_z + 6 - eps])
             pad_pocket();
     }
 }
@@ -374,6 +417,7 @@ module square_body() {
             travel_stops();
         }
         foot_recesses();
+        foam_mat_outline_cut();
         port_cuts();
         finger_slots();
         for (i = [0:2]) solenoid_bay_cut(i);
@@ -408,44 +452,66 @@ module case_lid() {
     }
 }
 
-// Finger lever — print ×3. Tip stub takes quiet_plunger_tip / foam pad.
+// Finger lever — print ×3. Long finger-like hand past the case front.
+// Tip stub: foam disc pocket and/or soft_tip_tpu.
 module finger_lever() {
-    // Local coords: pivot at origin; +Y toward solenoid (rear); −Y toward tip (front)
+    // Local: pivot at origin; +Y = plunger (rear); −Y = fingertip (front)
+    knuckle = lever_beam_w + 4;
+    mid_w = lever_beam_w + 1;
+    tip_w = lever_beam_w - 1.5;
     difference() {
         union() {
+            // Knuckle at pivot
+            rotate([0, 90, 0]) cylinder(h = lever_t, d = knuckle, center = true);
+            // Input arm (plunger side) — shorter chunky segment
             hull() {
-                translate([0, -L_out, -1])
-                    rotate([0, 90, 0]) cylinder(h = lever_t, d = lever_beam_w, center = true);
-                rotate([0, 90, 0]) cylinder(h = lever_t, d = lever_beam_w + 3, center = true);
-                translate([0, L_in, 1])
-                    rotate([0, 90, 0]) cylinder(h = lever_t, d = lever_beam_w + 1, center = true);
-                if (return_hook)
-                    translate([0, 5, lever_beam_w/2 + 2]) sphere(d = 5);
+                rotate([0, 90, 0]) cylinder(h = lever_t, d = knuckle - 1, center = true);
+                translate([0, L_in, 0.5])
+                    rotate([0, 90, 0]) cylinder(h = lever_t, d = mid_w + 1, center = true);
             }
-            // Tip stub (overlaps beam end)
-            translate([0, -L_out - 1, -1])
+            // Finger phalanges (output arm) — taper toward tip, slight downward bias
+            hull() {
+                rotate([0, 90, 0]) cylinder(h = lever_t, d = knuckle - 1, center = true);
+                translate([0, -L_out * 0.38, -0.4])
+                    rotate([0, 90, 0]) cylinder(h = lever_t * 0.95, d = mid_w, center = true);
+            }
+            hull() {
+                translate([0, -L_out * 0.38, -0.4])
+                    rotate([0, 90, 0]) cylinder(h = lever_t * 0.95, d = mid_w, center = true);
+                translate([0, -L_out * 0.72, -0.9])
+                    rotate([0, 90, 0]) cylinder(h = lever_t * 0.9, d = tip_w + 1, center = true);
+            }
+            hull() {
+                translate([0, -L_out * 0.72, -0.9])
+                    rotate([0, 90, 0]) cylinder(h = lever_t * 0.9, d = tip_w + 1, center = true);
+                translate([0, -L_out, -1.3])
+                    rotate([0, 90, 0]) cylinder(h = lever_t * 0.85, d = tip_w, center = true);
+            }
+            // Fingertip pad / stub
+            translate([0, -L_out - 1, -1.3])
                 rotate([90, 0, 0])
                     cylinder(h = tip_stub_len, d = tip_stub_d - 0.08);
             // Plunger strike pad block
             translate([-lever_t/2, L_in - 4, -5])
                 cube([lever_t, 8, 12]);
+            if (return_hook)
+                translate([0, 6, knuckle/2 + 1]) sphere(d = 5.5);
         }
         rotate([0, 90, 0]) cylinder(h = lever_t + 6, d = pivot_d, center = true);
         if (return_hook)
-            translate([0, 5, lever_beam_w/2 + 2])
+            translate([0, 6, knuckle/2 + 1])
                 rotate([0, 90, 0]) cylinder(h = lever_t + 6, d = 2.0, center = true);
-        // Felt pad pocket on plunger strike face (top of block)
-        translate([0, L_in, 5.5 - pad_t])
-            pad_pocket();
-        // Felt pad pocket on underside of strike block (bottom stop mate)
-        translate([0, L_in, -5])
-            pad_pocket();
-        // Tip-arm bottom pad pocket (mates with case bottom stop)
-        translate([0, -L_out + 4, -lever_beam_w/2 - 1])
-            pad_pocket();
-        // Tip-arm top pad pocket
-        translate([0, -L_out + 4, lever_beam_w/2 - pad_t + 1])
-            pad_pocket();
+        // Felt pad pockets on plunger strike block
+        translate([0, L_in, 5.5 - pad_t]) pad_pocket();
+        translate([0, L_in, -5]) pad_pocket();
+        // Felt pad pockets on tip arm (mate with case stops near front wall)
+        // Local Y of front-wall stop ≈ -(axle_y - wall - 5) ≈ -(16-2.6-5)=−8.4
+        translate([0, -(axle_y - wall - 5), -tip_w/2 - 0.5]) pad_pocket();
+        translate([0, -(axle_y - wall - 5), tip_w/2 - pad_t + 0.5]) pad_pocket();
+        // Soft tip face: ~5×2 mm foam/rubber disc pocket at stub end
+        translate([0, -L_out - 1 - tip_stub_len + tip_foam_t, -1.3])
+            rotate([90, 0, 0])
+                cylinder(h = tip_foam_t + eps, d = tip_foam_d + 0.15);
     }
 }
 
@@ -477,12 +543,53 @@ module ghost_lever(i, ang = -8) {
             color("MediumSeaGreen") finger_lever();
 }
 
+// Visible felt/rubber stop pads + soft tip discs for previews
+module ghost_felt_pads(i, ang = -8) {
+    cx = ch_x(i);
+    color("Tan", 0.95) {
+        translate([cx, axle_y + L_in, floor_t + 3.8 - pad_t])
+            cylinder(h = pad_t, d = pad_d - 0.4);
+        translate([cx, wall + 5, floor_t + 3.2 - pad_t])
+            cylinder(h = pad_t, d = pad_d - 0.4);
+        translate([cx, axle_y + L_in, floor_t + axle_z + 7])
+            cylinder(h = pad_t, d = pad_d - 0.4);
+        translate([cx, wall + 5, floor_t + axle_z + 6])
+            cylinder(h = pad_t, d = pad_d - 0.4);
+    }
+    translate([cx, axle_y, floor_t + axle_z])
+        rotate([ang, 0, 0]) {
+            color("Peru", 0.95) {
+                translate([0, L_in, 5.5 - pad_t]) cylinder(h = pad_t, d = pad_d - 0.5);
+                translate([0, L_in, -5]) cylinder(h = pad_t, d = pad_d - 0.5);
+            }
+            color("DarkOliveGreen", 0.9)
+                translate([0, -L_out - 1 - tip_stub_len + tip_foam_t/2, -1.3])
+                    rotate([90, 0, 0])
+                        cylinder(h = tip_foam_t, d = tip_foam_d, center = true);
+        }
+}
+
+module ghost_feet_and_mat() {
+    // Corner foam bumpers under body
+    for (p = screw_pts())
+        color("DimGray", 0.85)
+            translate([p[0], p[1], -2.0])
+                cylinder(h = 2.0, d = rubber_foot_d - 1);
+    // Optional foam mat under outline
+    color("DarkSlateGray", 0.35)
+        translate([foam_mat_inset, foam_mat_inset, -1.2])
+            rounded_square(outer_size - 2*foam_mat_inset, 1.0,
+                           max(1.0, corner_r - foam_mat_inset));
+}
+
 module assembly_preview() {
+    ghost_feet_and_mat();
     color("SteelBlue") square_body();
     translate([0, 0, floor_t + inner_h]) color("LightSkyBlue") case_lid();
     for (i = [0:2]) {
         ghost_solenoid(i);
         ghost_lever(i);
+        ghost_felt_pads(i);
     }
     // Axle
     color("DimGray")
@@ -506,12 +613,16 @@ if (is_undef($peko_lib_only)) {
     else if (part == "finger") finger_lever();
     else if (part == "insert") solenoid_insert_412();
     else if (part == "shim") height_shim();
+    else if (part == "soft_tip") soft_tip_tpu();
+    else if (part == "foam_mat") foam_base_mat();
     else if (part == "cutaway") cutaway_preview();
     else if (part == "print_orient") {
         square_body();
         translate([130, 0, 0]) case_lid();
         for (i = [0:2]) translate([130, 40 + i*18, lever_t/2]) rotate([0, 90, 0]) finger_lever();
         for (i = [0:2]) translate([160, 40 + i*45, 0]) solenoid_insert_412();
+        for (i = [0:2]) translate([200, 40 + i*20, 0]) soft_tip_tpu();
+        translate([0, 140, 0]) foam_base_mat();
     }
     else assembly_preview(); // preview
 }

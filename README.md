@@ -253,23 +253,24 @@ Level auto-upload names: `<levelId>_<sanitizedName>.pam` on the SD `/macros/` fo
 
 STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh` (binary STLs).
 
-**Everything fits in one square body** — no protruding arm. Three #412 solenoids sit on **swappable inserts** inside; each plunger pushes a pivoting **finger lever** that exits the front/floor and taps a key at **19.05 mm** pitch. Felt/rubber **pad pockets** on every lever/plunger end stop (top & bottom) cut click noise.
+**Square body + long finger “hands”** (~30 mm past the front wall). Three #412 solenoids on **swappable inserts**; levers tap keys at **19.05 mm** pitch. Felt stop pads, foam tip discs / TPU tips, and corner foam feet cut click/desk noise. Optional **Quiet mode** soft-lands with 25 kHz PWM (default OFF — recalibrate if enabled).
 
 | STL | Role |
 | --- | --- |
-| `square_body` | **One-piece** ≈ **120 × 120 × 53 mm** — generic solenoid bays, axle rail, pad pockets, PCB mounts |
+| `square_body` | ≈ **120 × 120 × 53 mm** — bays, long finger slots, foot/mat pockets |
 | `enclosure_lid` | 120×120 lid (OLED window + 3 buttons) |
-| `finger_lever` ×3 | Pivot levers; Ø5 tip stub + pad pockets |
-| `solenoid_insert_412` ×3 | #412 mount insert (bay 2×2 M3 pattern — swap insert to change actuators) |
+| `finger_lever` ×3 | Long finger-like levers; tip foam pocket + felt pockets |
+| `soft_tip_tpu` ×3 | Optional TPU soft tip |
+| `foam_base_mat` | Optional cut guide / mat |
+| `solenoid_insert_412` ×3 | #412 mount insert (swap to change actuators) |
 | `height_shim_2mm` / `_4mm` | Optional foot shims |
-| `quiet_plunger_tip` ×3 | Foam/rubber pad pocket |
+| `quiet_plunger_tip` ×3 | Alternate tip |
 | `key_saddle_*` ×3 | Strike targets on keycaps |
-| `damping_pad` ×3 | Optional foam |
 | `sensor_holder` (+ suction ring) | Screen optical sensor |
 
-**Buy:** adhesive felt/rubber dots **~6–8 mm** (≥24 for one kit).
+**Buy:** felt dots **~6–8 mm** (≥24), foam feet **~10–12 mm** (×4), tip foam **~5×2 mm** (×3) or TPU filament.
 
-**Lever math:** \(L_\mathrm{in}=18\,\mathrm{mm}\), \(L_\mathrm{out}=22\,\mathrm{mm}\), ratio ≈ **1.22** → ~3.2 mm plunger → ~3.9 mm tip (stops ≈ 3.5–4 mm). Extra latency ≈ **2–4 ms** (lever mass); **v2.4+ lead calib** absorbs it.
+**Lever math (v2.6.1):** \(L_\mathrm{in}=38\,\mathrm{mm}\), \(L_\mathrm{out}=46\,\mathrm{mm}\), ratio ≈ **1.21**, reach past front ≈ **30 mm** → ~3.9 mm tip travel. Extra latency ≈ **4–8 ms**; **recalibrate** lead after changing levers or Quiet mode.
 
 Print `square_body` floor-down (no arm supports). Levers: 40%+ infill. See `cad/PRINT_NOTES.txt`.
 

@@ -5,9 +5,9 @@
 	},
 	"id": "cursor.peko-actuator",
 	"name": "Peko Actuator",
-	"version": "v2.6.0",
+	"version": "v2.6.1",
 	"developer": "Cursor Agent",
-	"description": "3-channel solenoid presser in a square finger-lever body; 10 ms fixed timing buffer, µs scheduling, clock sync, frame-accuracy reporting.",
+	"description": "Long finger-lever presser with quiet pads, optional Quiet-mode soft landing, and 10 ms timing buffer.",
 	"tags": ["gameplay", "utility", "offline"],
 	"dependencies": {
 		"geode.node-ids": ">=v1.21.0"

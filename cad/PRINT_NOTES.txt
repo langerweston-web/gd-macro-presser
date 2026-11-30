@@ -1,31 +1,33 @@
-Peko Actuator — 3D print / order notes (v2.6 — square finger-lever body)
+Peko Actuator — 3D print / order notes (v2.6.1 — long finger-lever body)
 ======================================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
-Prefer PLA+ or PETG for the body and levers. TPU optional for damping_pad.
+Prefer PLA+ or PETG for the body and levers. **TPU** for soft_tip_tpu / foam_base_mat.
 
-SQUARE BODY (NO PROTRUDING ARM)
--------------------------------
+SQUARE BODY (LONG FINGERS PAST FRONT)
+-------------------------------------
 File: square_body.stl
-Envelope: **≈ 120 × 120 × 53.2 mm**
-  - outer_size 120, floor 2.8 + inner 48 + lid 2.4
-  - 3× Adafruit #412 cradles inside (horizontal, plunger toward front)
-  - Common M3 axle pivots 3× finger levers @ **19.05 mm** pitch
-  - Finger slots in floor/front wall; PCB standoffs in rear half
+Envelope: **≈ 120 × 120 × 53.2 mm** body (+ fingers ~30 mm past front)
+  - 3× #412 on modular inserts; common M3 axle @ **19.05 mm** pitch
+  - Long finger slots; 10–12 mm foam foot pockets; foam-mat outline
   - OLED window + 3 button holes on lid; SD/USB/barrel on rear wall
 
-Lid: enclosure_lid.stl ≈ 120 × 120 × 2.4 mm (+ lip)
-Finger lever: finger_lever.stl — **print 3×**
+Lid: enclosure_lid.stl
+Finger lever: finger_lever.stl — **print 3×** (long hand shape)
+soft_tip_tpu.stl — **print 3× in TPU** (or use 5×2 mm foam discs)
+foam_base_mat.stl — optional cut guide / TPU mat
 Height shims (optional): height_shim_2mm.stl / height_shim_4mm.stl
 
-LEVER MATH
-----------
-  L_in  = 18 mm (pivot → plunger pad)
-  L_out = 22 mm (pivot → fingertip)
-  ratio = 22/18 ≈ **1.22**
+LEVER MATH (v2.6.1 longer hands)
+-------------------------------
+  axle_y = 16 mm from front face
+  L_in  = 38 mm (pivot → plunger pad)
+  L_out = 46 mm (pivot → fingertip)
+  reach past front wall ≈ **30 mm** (L_out − axle_y)
+  ratio = 46/38 ≈ **1.21**
   usable plunger stroke ≈ 3.2 mm → tip travel ≈ **3.9 mm** (stops ≈ 3.5–4 mm)
-  F_tip ≈ F_plunger / 1.22
-  Added latency from lever mass ≈ **2–4 ms** — v2.4+ lead calibration compensates.
+  F_tip ≈ F_plunger / 1.21  (force held vs short v2.6.0 lever)
+  Added latency from longer finger ≈ **4–8 ms** — recalibrate lead.
 
 RETURN SPRING
 -------------
@@ -60,10 +62,12 @@ QUANTITY (one full 3-key kit)
 ----------------------------
 1× square_body.stl           ★ primary print
 1× enclosure_lid.stl
-3× finger_lever.stl          ★ one per channel
+3× finger_lever.stl          ★ long finger / hand per channel
+3× soft_tip_tpu.stl          ★ TPU tip (or foam disc in tip pocket)
 3× solenoid_insert_412.stl   ★ swappable #412 mount
+0–1× foam_base_mat.stl       (cut guide / optional mat)
 0–4× height_shim_2mm/4mm     (feet height tweak)
-3× quiet_plunger_tip.stl     (or plunger_tip; Ø5 stub on lever)
+3× quiet_plunger_tip.stl     (alternate tip; Ø5 stub)
 3× damping_pad.stl           (optional foam under case / keys)
 3× key_saddle_*.stl          (match key widths; often 3× 1u)
 1× sensor_holder.stl
@@ -76,9 +80,10 @@ HARDWARE (not printed) — ADDITIONS FOR v2.6
 4× M3 locknuts / nyloc + washers (axle retainers outside the walls)
 ~12× M3 × 8–12 for lid + insert→bay + #412 tabs
 3× light extension springs (or rubber bands) for lever return
-3× rubber/foam discs ~5 mm Ø × 2 mm for quiet tips
+3× rubber/foam discs ~5 mm Ø × 2 mm for tip faces (if not using TPU tips)
 ≥24× adhesive felt/rubber dots ~6–8 mm for end-stop pockets
-4× rubber feet Ø11 for floor recesses
+4× adhesive foam/rubber feet ~10–12 mm for corner bumper pockets
+Optional thin foam sheet for base mat (~110×110 mm)
 Optional: 3× M3 grub/set screws as tip-height fine adjust (tap lever tip)
 
 MATERIAL / SETTINGS

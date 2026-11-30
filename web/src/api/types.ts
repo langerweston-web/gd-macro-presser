@@ -42,6 +42,12 @@ export type DeviceStatus = {
   wirelessLatencyMs: number;
   fixedBufferMs?: number;
   lateCount?: number;
+  quietEn?: number[];
+  quietKickMs?: number;
+  quietHoldPct?: number;
+  quietRampMs?: number;
+  quietSoftPct?: number;
+  quietSoftAfterMs?: number;
   ble: boolean;
   bleAdv?: boolean;
   opticalThr?: number;
