@@ -1,14 +1,21 @@
 # Peko Actuator carrier PCB
 
-2-layer FR-4, **100 × 70 mm**, 1.6 mm — ESP32 DevKit V1 on dual 1×19 female headers, 3× logic-level MOSFET channels (IRLZ44N), flyback diodes, screw terminals, OLED/SD/button/optical headers.
+2-layer FR-4, **100 × 70 mm**, 1.6 mm — ESP32 DevKit V1 on dual female headers, 3× **AO3400A** channels, SS14 flybacks, KF301 screw terminals, JST-XH for OLED/buttons/optical/SD, barrel jack.
 
-## Order (JLCPCB)
+## No-solder / JLCPCB PCBA (preferred)
 
-1. Upload [`pcb/peko_carrier_gerbers.zip`](peko_carrier_gerbers.zip) (this folder’s zip)
-2. 2 layers, 1.6 mm, HASL or ENIG, default colors OK
-3. Assemble through-hole parts yourself (see [`BOM.csv`](BOM.csv))
+Follow [`docs/NO_SOLDER.md`](../docs/NO_SOLDER.md). Upload gerbers here plus:
 
-Headers to buy: **2× 1×19 female** (ESP32) + **one 40-pin male breakaway strip** (cut for OLED/buttons/optical/SD/5V).
+- [`hardware/jlcpcb/BOM.csv`](../hardware/jlcpcb/BOM.csv)
+- [`hardware/jlcpcb/CPL.csv`](../hardware/jlcpcb/CPL.csv)
+
+Enable **SMT + THT** assembly. Do not invent LCSC IDs marked `TODO-verify`.
+
+## Order (JLCPCB) — boards only
+
+1. Upload [`pcb/peko_carrier_gerbers.zip`](peko_carrier_gerbers.zip)
+2. 2 layers, 1.6 mm, HASL or ENIG
+3. Prefer PCBA (above). Hand-solder path is retired for kids.
 
 ## Open in KiCad
 

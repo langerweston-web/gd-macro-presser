@@ -1,0 +1,15 @@
+Comment,Designator,Footprint,LCSC Part #,JLCPCB Class,Qty,Notes
+AO3400A N-MOSFET SOT-23,Q1 Q2 Q3,SOT-23-3,C20917,Basic,3,Verified Basic. Logic-level for ESP32 3.3 V gate. Replaces IRLZ44N.
+SS14 Schottky 40V 1A SMA,D1 D2 D3,SMA-DO-214AC,C2480,Basic,3,Verified Basic. Flyback across each coil. Alt: SS34 C8678 Basic (3 A).
+220Ω 1% 0805,R1 R2 R3,0805,C17557,Basic,3,Verified Basic. Gate series.
+10kΩ 1% 0805,R4 R5 R6,0805,C17414,Basic,3,Verified Basic. Gate pulldown.
+100µF 25V SMD electrolytic D6.3,C1,SMD-D6.3xL8.4,C242036,Extended,1,Verified Extended. 12 V rail bulk (SUNCON 25CE100LL+P).
+10µF 25V X5R 0805,C2,0805,C15850,Basic,1,Verified Basic. 5 V rail (was radial in v2.6).
+100nF 50V X7R 0805,C3 C4 C5,0805,C49678,Basic,3,Verified Basic. Local decoupling near Q1–Q3 drains.
+KF301-5.0-2P screw terminal 5 mm,J_VIN J_CH0 J_CH1 J_CH2,THT-P5.0-2P,C474881,Extended,4,Verified Extended. 12 V in + 3× coil outs. Old BOM C2883509 was wrong — do not use.
+DC-044A-20A barrel jack R/A 5 A,J_BARREL,THT-DC044A,C129006,Extended,1,Verified Extended. 2.0 mm center × ~5.9 mm OD; rated 5 A / 30 V. Confirm your wall-wart tip (many are 2.1 mm — usually still fits).
+JST B4B-XH-A 4P 2.5 mm,J_OLED J_BTN,THT-XH-4P,C144395,Extended,2,Verified Extended. OLED + buttons. Mate with XH housings / pre-crimped leads.
+JST B3B-XH-A 3P 2.5 mm,J_OPT,THT-XH-3P,C144394,Extended,1,Verified Extended. Optical / light sensor.
+JST B6B-XH-A 6P 2.5 mm,J_SD,THT-XH-6P,C144397,Extended,1,Verified Extended. microSD breakout SPI.
+JST B2B-XH-A 2P 2.5 mm,J_5V,THT-XH-2P,C158012,Extended,1,Verified Extended. Buck 5 V → ESP32 5V pin (or feed from DevKit USB only).
+1×40 female header 2.54 mm (cut to 1×19 ×2),J_ESP_L J_ESP_R,THT-2.54-1x40,TODO-verify,Extended,2,Cut each strip to 19 pins for ESP32-DevKit V1. Search JLCPCB for "Female Header 2.54 1x40" THT; enable THT assembly. Do not invent an LCSC #.

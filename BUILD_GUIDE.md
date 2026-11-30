@@ -2,7 +2,9 @@
 
 This guide walks you through building the **3-key physical Geometry Dash presser** from scratch.
 
-You do **not** need to be an engineer. Go step by step. Ask a grown-up for help with soldering, power supplies, and knives.
+You do **not** need to be an engineer. Go step by step. Ask a grown-up for help with power supplies and knives.
+
+**No soldering iron?** Skip the hand-solder PCB steps and follow **[`docs/NO_SOLDER.md`](docs/NO_SOLDER.md)** (JLCPCB builds the board; you only plug and screw). Fit sizes: [`docs/FIT_CHECK.md`](docs/FIT_CHECK.md).
 
 **Safety first**
 
@@ -71,10 +73,10 @@ A full spreadsheet lives in `pcb/BOM.csv`.
 If you want fewer messy wires:
 
 1. Upload **`pcb/peko_carrier_gerbers.zip`** at [JLCPCB](https://jlcpcb.com/) (or similar)
-2. Also buy **2× 1×19 female headers** + **one male header strip** (see parts table)
+2. Prefer **no-solder PCBA**: follow [`docs/NO_SOLDER.md`](docs/NO_SOLDER.md) — upload `hardware/jlcpcb/BOM.csv` + `CPL.csv` and enable SMT **and** THT
 3. Order **2-layer**, **1.6 mm**, default copper is fine
-4. Carrier PCB size is about **100 × 70 mm** (sits inside the **120 × 120 mm** square printed case)
-5. Solder the through-hole parts yourself using `pcb/BOM.csv`
+4. Carrier PCB is about **100 × 70 mm** (stacks above the solenoids inside the **120 × 120** case — [`docs/FIT_CHECK.md`](docs/FIT_CHECK.md))
+5. Kids: do not hand-solder. Adults only may assemble from `pcb/BOM.csv` if skipping PCBA
 
 **No PCB?** Use a breadboard or perfboard and jumper wires. Same pins — just more spaghetti.
 
@@ -256,7 +258,7 @@ Peek at `cad/previews/assembly_preview.png`, `cutaway.png`, and `square_body.png
 3. Confirm no wobble; a small weight on the box helps on slick desks.  
 4. Plug in **12 V**, then confirm the OLED wakes up.
 
-On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the long fingertip should tap the stem adapter (or saddle) ~**50 mm** past the front. **System** shows FW **2.6.2**. Optional: **Calibrate → Quiet0/1/2** for soft landing (recalib after).
+On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the long fingertip should tap the stem adapter (or saddle) ~**50 mm** past the front. **System** shows FW **2.7.0**. Optional: **Calibrate → Quiet0/1/2** for soft landing (recalib after).
 
 ---
 

@@ -1,9 +1,9 @@
 // ============================================================
-// Peko Actuator — SQUARE finger-lever body (v2.6.1)
+// Peko Actuator — SQUARE finger-lever body (v2.7.0)
 // Everything in one ~120×120 box: ESP32/PCB/OLED/SD + 3× #412
 // solenoids + long pivoting finger levers (hands reach past front).
 //
-// Lever math (side view) — long “hands” (v2.6.2):
+// Lever math (side view) — long “hands” (v2.6.2+):
 //   axle_y = 12 mm from front face → tip past wall ≈ 50 mm
 //   L_in  = 51 mm  (pivot → plunger contact)
 //   L_out = 62 mm  (pivot → fingertip)
@@ -13,9 +13,13 @@
 //   Stops limit tip to ~3.5–4.0 mm. Stiffening ribs on output arm.
 //   Added latency ≈ 6–12 ms (longer finger) — recalibrate lead.
 //
+// v2.7.0 fit fixes:
+//   - PCB on tall standoffs clearing #412 tops (XY may overlap solenoids)
+//   - OLED shelf sized for 27×27 SSD1306; button holes 8.2 for 6–7 mm caps
+//   - #412 DigiKey envelope 34.4×14×17 (body ≈30); bay_l clears 34.4
+//   - Right-wall USB/SD/barrel Z aligned to elevated PCB
+//
 // Exports: body | lid | finger | insert | shim | soft_tip | foam_mat | preview | cutaway
-// Quieting: felt pads, foam feet, soft tip pocket / TPU tip, Quiet-mode PWM.
-// Solenoid mounts are separate inserts (easy actuator swap later).
 // ============================================================
 
 /* [Case] */
@@ -23,7 +27,7 @@ outer_size = 120.0;
 wall = 2.6;
 floor_t = 2.8;
 lid_t = 2.4;
-inner_h = 48.0;            // taller than v2.2 box — solenoids + levers
+inner_h = 52.0;            // v2.7: room for PCB stacked above #412 + ESP32
 corner_r = 10.0;
 top_chamfer = 2.2;
 lip = 1.4;
@@ -31,6 +35,9 @@ lip = 1.4;
 pcb_l = 100.0;
 pcb_w = 70.0;
 pcb_hole_xy = [[4,4],[4,66],[96,4],[96,66]];
+// Standoff top (= PCB bottom). Must clear sol_body_z0 + sol_H.
+pcb_standoff_h = 22.0;     // floor_t+4+standoff ≈ PCB at Z≥29; #412 top ~34 → raise sol lower / see below
+pcb_clear_above_sol = 2.0;
 
 foot_recess = 2.4;          // deep enough for 10–12 mm adhesive bumpers
 rubber_foot_d = 12.0;       // pocket Ø for ~10–12 mm foam/rubber feet
@@ -66,21 +73,24 @@ btn_d = 8.2;
 btn_pitch = 16.0;
 
 /* [Adafruit #412] */
+// DigiKey envelope 34.4 × 14.0 × 17.0 (L includes mounting tabs).
+// Adafruit copy: body ≈ 30 mm. Cavity uses body length; bay clears envelope.
 sol_W = 14.0;              // across pitch (X)
 sol_H = 17.0;              // vertical (Z)
-sol_body_L = 30.0;         // depth (Y)
+sol_body_L = 30.0;         // ferromagnetic body depth (Y)
+sol_envelope_L = 34.4;     // tabs + body (DigiKey)
 plunger_d = 5.0;
 stroke = 5.5;
 mount_span = 28.0;         // #412 tab hole span (X)
 mount_hole_d = 3.2;
-cavity_clear = 0.4;
+cavity_clear = 0.5;
 key_pitch = 19.05;
 
 /* [Modular solenoid bay / insert] */
 // Body keeps a generic bay + 2× M3 pattern; #412 lives on a separate insert
 // so a later actuator only needs a new insert STL.
 bay_w = 22.0;
-bay_l = 38.0;
+bay_l = 40.0;              // clears 34.4 envelope + insert walls
 bay_h = 20.0;
 bay_floor = 2.0;
 insert_clear = 0.25;
@@ -134,7 +144,8 @@ function ch_x(i) = outer_size/2 + (i - 1)*key_pitch;
 // Solenoid cradle: plunger faces FRONT (−Y). Body sits behind axle.
 sol_plunger_y = axle_y + L_in;          // contact roughly under plunger tip
 sol_body_y0 = sol_plunger_y + 2;        // body starts just behind contact
-sol_body_z0 = floor_t + 14;             // lift so plunger hits lever pad mid-height
+// Lower #412 so PCB can stack above with ESP32 under the lid
+sol_body_z0 = floor_t + 8;              // plunger center ≈ floor_t+8+8.5 → aligns with lever pad
 
 function screw_pts() = [
     [screw_xy_inset, screw_xy_inset],
@@ -221,14 +232,16 @@ module soft_tip_tpu() {
 }
 
 module port_cuts() {
-    // Ports moved to RIGHT side wall — rear wall is for OLED console
-    translate([outer_size - wall - eps, outer_size/2 - usb_w/2, floor_t + 6])
+    // Ports on RIGHT side wall — Z matched to elevated PCB (v2.7)
+    // PCB bottom ≈ floor_t + 4 + pcb_standoff_h; barrel/USB sit near board edge
+    pcb_z = floor_t + 4 + pcb_standoff_h;
+    translate([outer_size - wall - eps, outer_size/2 - usb_w/2, pcb_z + 1])
         cube([wall + 2*eps, usb_w, usb_h]);
-    translate([outer_size - wall - eps, outer_size/2 + 18, floor_t + 7])
+    translate([outer_size - wall - eps, outer_size/2 + 18, pcb_z + 2 + barrel_d/2])
         rotate([0, 90, 0]) cylinder(h = wall + 2*eps, d = barrel_d);
-    translate([outer_size - wall - eps, wall + 10, floor_t + 4])
-        cube([wall + 2*eps, sd_slot_w, sd_slot_h]);
-    // Left side cable slot (MOSFET / solenoid harness)
+    translate([outer_size - wall - eps, wall + 10, pcb_z - 1])
+        cube([wall + 2*eps, sd_slot_w, max(sd_slot_h + 1.6, 4.0)]);
+    // Left side cable slot (solenoid harness / optical lead)
     translate([-eps, outer_size/2 - cable_slot_w/2, floor_t + 10])
         cube([wall + 2*eps, cable_slot_w, cable_slot_h]);
     // Vents left/right (keep clear of right-side ports)
@@ -237,7 +250,7 @@ module port_cuts() {
         for (i = [0:vent_count-1]) {
             y = wall + 28 + i*vent_pitch;
             if (!(side == 1 && y > outer_size/2 - 20 && y < outer_size/2 + 30))
-                translate([x, y, floor_t + 22])
+                translate([x, y, floor_t + 26])
                     cube([wall + 2*eps, vent_slot_w, vent_slot_l]);
         }
     }
@@ -275,25 +288,33 @@ module rear_oled_face_cuts() {
 }
 
 module rear_oled_internal() {
-    // One fused shelf + posts (no hollow differences) — drill M2 later if needed
+    // Shelf + posts for 27×27 SSD1306 (v2.7 — was undersized bumps)
     cx = outer_size/2;
     z0 = floor_t + 14;
     yw = outer_size - wall;
-    // Mount shelf attached to rear wall + floor riser
+    oled_mount = 27.4; // board + 0.4 clearance
     hull() {
-        translate([cx - 22, yw - 10, floor_t])
-            cube([44, 10, 2.5]);
-        translate([cx - 18, yw - 1, z0 + 4])
-            cube([36, 1, 28]);
+        translate([cx - 24, yw - 12, floor_t])
+            cube([48, 12, 2.5]);
+        translate([cx - 20, yw - 1, z0 + 2])
+            cube([40, 1, 32]);
     }
-    // OLED corner bumps (solid)
-    for (dx = [-10, 10], dz = [8, 22])
-        translate([cx + dx, yw - 3, z0 + dz])
-            cube([4, 3, 4], center = true);
-    // Button backers
+    // Rails for 27×27 board (open pocket — board slides in from inside)
+    translate([cx - oled_mount/2 - 1.2, yw - 6, z0 + 8])
+        cube([1.6, 5, oled_mount]);
+    translate([cx + oled_mount/2 - 0.4, yw - 6, z0 + 8])
+        cube([1.6, 5, oled_mount]);
+    translate([cx - oled_mount/2, yw - 6, z0 + 8 - 1.2])
+        cube([oled_mount, 5, 1.6]); // bottom ledge
+    // Corner keepers
+    for (dx = [-oled_mount/2 + 1.5, oled_mount/2 - 1.5])
+        for (dz = [8, 8 + oled_mount - 3])
+            translate([cx + dx, yw - 2.5, z0 + dz])
+                cube([3, 2.5, 3], center = true);
+    // Button backers (6–7 mm tactile caps through btn_d = 8.2)
     for (i = [0:2])
-        translate([cx + (i - 1)*btn_pitch - 3, yw - 3, z0 + 6])
-            cube([6, 3, 6]);
+        translate([cx + (i - 1)*btn_pitch - 3.5, yw - 3, z0 + 5])
+            cube([7, 3, 7]);
 }
 
 // Pivot towers — common M3 axle through all three levers
@@ -346,7 +367,8 @@ module solenoid_insert_412() {
     ih = 8.0;
     cav_w = sol_W + 2*cavity_clear;
     cav_h = sol_H + 2*cavity_clear;
-    cav_l = sol_body_L + 2*cavity_clear;
+    // Body pocket ≈30 mm; tab ears may extend to DigiKey 34.4 — rails leave Y freer
+    cav_l = max(sol_body_L, sol_envelope_L - 4.0) + 2*cavity_clear;
     difference() {
         union() {
             // Base plate
@@ -407,18 +429,25 @@ module finger_slots() {
 }
 
 module pcb_standoffs() {
-    // PCB sits in rear half, clear of rear OLED console + solenoids
-    origin = [wall + 6, outer_size - wall - pcb_w - 14, floor_t + 4];
+    // v2.7: tall standoffs — PCB stacks above #412 (XY overlaps bay; Z clears).
+    // Orient board so USB/barrel on PCB face the RIGHT wall ports.
+    origin = [wall + 6, outer_size - wall - pcb_w - 8, floor_t + 4];
+    sol_top = sol_body_z0 + sol_H;
+    need_h = sol_top + pcb_clear_above_sol - (floor_t + 4);
+    st_h = max(pcb_standoff_h, need_h);
     translate(origin) {
         for (h = pcb_hole_xy)
             translate([h[0], h[1], 0])
                 difference() {
-                    cylinder(h = 6, d = 7);
-                    translate([0,0,-eps]) cylinder(h = 8, d = boss_id);
+                    cylinder(h = st_h, d = 7.5);
+                    translate([0, 0, -eps]) cylinder(h = st_h + 2, d = boss_id);
+                    // heat-set M3 insert pocket near top
+                    translate([0, 0, st_h - 5]) cylinder(h = 5.5, d = 4.0);
                 }
-        // Outline keeper rails
-        translate([-1, -1, 0]) cube([pcb_l + 2, 2, 2]);
-        translate([-1, pcb_w - 1, 0]) cube([pcb_l + 2, 2, 2]);
+        // Low keeper nibs at PCB corners (do not span into solenoid volume as walls)
+        for (h = pcb_hole_xy)
+            translate([h[0] - 4, h[1] - 4, st_h - 1.2])
+                cube([8, 8, 1.2]);
     }
 }
 

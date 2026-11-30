@@ -1,21 +1,23 @@
-Designator,Qty,Part,Footprint/notes,LCSC/DigiKey hint
-U1,1,ESP32 DevKit V1,Sockets onto J_ESP_L/R,ESP32-DevKitC
-J_ESP_L,1,1×19 female header 2.54mm,ESP32 left row,C124407
-J_ESP_R,1,1×19 female header 2.54mm,ESP32 right row,C124407
-HDR_BREAK,1,Male pin header strip 2.54mm (40-pin breakaway),Cut for OLED/BTN/OPT/SD/5V + spares,C124327 / generic
-Q1-Q3,3,IRLZ44N N-MOSFET logic-level (or AO3400 module),TO-220,C433562 / IRLZ44NPBF
-D1-D3,3,1N4007 flyback diode,DO-41,C2480
-R1-R3,3,220Ω gate series resistor,1/4W axial,C17417
-R4-R6,3,10kΩ gate pulldown,1/4W axial,C17325
-J_VIN,1,KF301-2P screw terminal (12V in),5.0mm pitch,C2883509
-J_CH0-J_CH2,3,KF301-2P screw terminal (coil out),5.0mm pitch,C2883509
-J_OLED,1,1×4 male header (from strip),OLED VCC/GND/SCL/SDA,—
-J_BTN,1,1×4 male header (from strip),UP/DN/SEL/GND,—
-J_OPT,1,1×3 male header (from strip),VCC/ADC/GND optical,—
-J_SD,1,1×6 male header (from strip) or microSD breakout,SPI,—
-J_5V,1,1×2 male header (from strip),buck 5V → ESP 5V,—
-C1,1,100µF 25V electrolytic (12V rail bulk),radial,C43531
-C2,1,10µF 16V (5V rail),radial,C15850
-MH1-MH4,4,M3 mounting hole,3.2mm NPTH,—
-PCB,1,peko_carrier 100×70mm 2-layer FR-4,Order with pcb/peko_carrier_gerbers.zip,—
-SOL1-SOL3,3,Adafruit #412 Small Push-Pull Solenoid 12V,34.4×14×17 mm open-frame,Adafruit 412 / DigiKey 1528-1551-ND
+Designator,Qty,Part,Footprint/notes,LCSC,JLCPCB Class
+Q1-Q3,3,AO3400A N-MOSFET (logic-level),SOT-23,C20917,Basic
+D1-D3,3,SS14 Schottky 40V 1A (flyback),SMA DO-214AC,C2480,Basic
+R1-R3,3,220Ω 1% gate series,0805,C17557,Basic
+R4-R6,3,10kΩ 1% gate pulldown,0805,C17414,Basic
+C1,1,100µF 25V SMD electrolytic,D6.3,C242036,Extended
+C2,1,10µF 25V X5R,0805,C15850,Basic
+C3-C5,3,100nF 50V X7R decoupling,0805,C49678,Basic
+J_VIN J_CH0-J_CH2,4,KF301-5.0-2P screw terminal,5.0 mm THT,C474881,Extended
+J_BARREL,1,DC-044A-20A barrel jack 5A R/A,~2.0 mm center THT,C129006,Extended
+J_OLED J_BTN,2,JST B4B-XH-A 4P,2.5 mm THT,C144395,Extended
+J_OPT,1,JST B3B-XH-A 3P,2.5 mm THT,C144394,Extended
+J_SD,1,JST B6B-XH-A 6P,2.5 mm THT,C144397,Extended
+J_5V,1,JST B2B-XH-A 2P,2.5 mm THT,C158012,Extended
+J_ESP_L J_ESP_R,2,1×40 female 2.54 mm cut to 1×19,THT sockets for ESP32 DevKit,TODO-verify,Extended
+U1,1,ESP32 DevKit V1 (pre-pinned),Plugs into J_ESP_L/R — not PCBA,—,DNK
+PCB,1,peko_carrier 100×70 mm 2-layer,Order with peko_carrier_gerbers.zip + hardware/jlcpcb PCBA,—,—
+SOL1-SOL3,3,Adafruit #412 12V solenoid,Off-board screw wires,Adafruit 412,—
+
+# See hardware/jlcpcb/ for JLCPCB-formatted BOM + CPL. No-solder guide: docs/NO_SOLDER.md
+# Old IRLZ44N / axial / hand-solder header path retired for v2.7.0 PCBA.
+# Unverified: do NOT invent LCSC for ESP32 females; confirm on JLCPCB Parts before order.
+# Superseded/wrong IDs from earlier BOM: C2883509 C124407 — ignore.

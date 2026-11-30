@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.7.0
+
+- **No-solder build path:** JLCPCB PCBA BOM + CPL in `hardware/jlcpcb/` (AO3400A / SS14 / JST-XH / KF301 / barrel; honest `TODO-verify` for ESP32 females); kid guide [`docs/NO_SOLDER.md`](docs/NO_SOLDER.md) + wiring [`docs/no_solder_wiring.png`](docs/no_solder_wiring.png)
+- Carrier PCB redesigned for factory SMT+THT: SMD FETs/diodes/resistors, screw terminals, pluggable XH headers, right-edge barrel; gerbers refreshed
+- **Stem adapters:** square ~14.5 mm keycap-style skirt + real MX + socket (4.0 / 1.22 / boss 5.5 / depth 3.8); bottom/section/on-switch/on-keyboard previews
+- **Fit audit:** PCB stacked above #412 (was XY collision); bay_l 40 for DigiKey 34.4 envelope; OLED rails for 27×27; `inner_h` 52; ports raised to PCB Z — see [`docs/FIT_CHECK.md`](docs/FIT_CHECK.md)
+
 ## v2.6.2
 
 - **Longer fingers:** reach past front ≈ **50 mm** (\(L_\mathrm{in}/L_\mathrm{out}=51/62\), ratio ≈ **1.22**); stiffening ribs; tip travel ≈ 3.9 mm; tip force ≫ MX 45–60 gf; +**6–12 ms** latency

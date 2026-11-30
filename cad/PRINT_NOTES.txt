@@ -1,4 +1,4 @@
-Peko Actuator — 3D print / order notes (v2.6.2 — stem adapters + long fingers)
+Peko Actuator — 3D print / order notes (v2.7.0 — no-solder + keycap stem adapters)
 ======================================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
@@ -7,12 +7,12 @@ Prefer PLA+ or PETG for the body and levers. **TPU** for soft_tip_tpu / foam_bas
 SQUARE BODY (LONG FINGERS PAST FRONT)
 -------------------------------------
 File: square_body.stl
-Envelope: **≈ 120 × 120 × 53.2 mm** body (+ fingers ~50 mm past front)
-  - 3× #412 on modular inserts; common M3 axle @ **19.05 mm** pitch
+Envelope: **≈ 120 × 120 × 57.2 mm** body (+ fingers ~50 mm past front)
+  - 3× #412 on modular inserts (bay clears DigiKey 34.4 envelope); M3 axle @ **19.05 mm**
+  - PCB on tall standoffs **above** solenoids; USB / barrel / SD on **right** wall at PCB Z
   - Long finger slots; 10–12 mm foam foot pockets; foam-mat outline
-  - **Rear OLED console** (back wall, opposite fingers): window + UP/DN/SEL,
-    face tilted ~25° up for reading from above/behind; internal standoffs + wire trough
-  - USB / barrel / SD on the **right** side wall (rear reserved for display)
+  - **Rear OLED console**: 27×27 SSD1306 rails; window + UP/DN/SEL; ~25° up
+  - Fit audit: docs/FIT_CHECK.md ; no-solder: docs/NO_SOLDER.md
 
 Lid: enclosure_lid.stl — plain (no OLED cutouts)
 Finger lever: finger_lever.stl — **print 3×** (long hand shape + ribs)
@@ -78,18 +78,17 @@ QUANTITY (one full 3-key kit)
 1× sensor_holder.stl
 1× sensor_suction_ring.stl   (optional)
 
-SWITCH STEM ADAPTER (v2.6.2)
-----------------------------
+SWITCH STEM ADAPTER (v2.7.0 — keycap-style)
+------------------------------------------
 Source: peko_switch_stem_adapter.scad
-MX (std): cross ≈ 4.0 mm, arm ≈ 1.22 mm, boss Ø5.5, socket depth 3.8 mm,
-          top Ø11 × 3.6 mm with Ø5.4 × 2.0 tip cup → overall ≈ **7.4 mm**
-Fits: tight (−0.08), std (0), loose (+0.12) on cross/arm
-Choc v1: smaller ± stem, socket depth 2.8, overall ≈ 6.0 mm
-Print: flat on top face or boss-down; 0.12–0.16 mm layers help the cross.
-Resin: start with _tight or _std. FDM: often _loose.
-Height vs keycap: bare stem is lower; adapter recovers ~7.4 mm. Tune with
-height_shim_2mm under presser feet. Finger travel ≈ 3.9 mm still hits MX
-actuation (~2 mm) and approaches bottom-out (~4 mm).
+MX (std), measured: cross **4.0** mm, arm **1.22** mm, boss Ø**5.5**, depth **3.8** mm
+  Square cap **14.5 × 14.5** mm short skirt + top cup/dish → overall ≈ **6.2 mm**
+  Neighbor gap @ 19.05 pitch ≈ **4.55 mm**
+Fits: tight (−0.08), std (0), loose (+0.12) on cross/arm; dish + choc variants
+Print: skirt-down or top-down; 0.12–0.16 mm layers help the cross.
+Resin: _tight/_std. FDM: often _loose.
+Previews: switch_stem_adapter_bottom / _section / _on_switch / _on_keyboard
+Height: tune with height_shim_2mm under presser feet after seating on stems.
 
 HARDWARE (not printed) — ADDITIONS FOR v2.6
 -------------------------------------------

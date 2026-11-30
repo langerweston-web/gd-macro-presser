@@ -12,6 +12,8 @@ Inputs are **not** injected into the game.
 
 **New to hardware?** Start with the beginner walkthrough: [`BUILD_GUIDE.md`](BUILD_GUIDE.md) (also [`BUILD_GUIDE.pdf`](BUILD_GUIDE.pdf)) — ordering, flashing, wiring, assembly, mod install, calibration, troubleshooting.
 
+**No soldering iron?** Use the kid-friendly factory path: [`docs/NO_SOLDER.md`](docs/NO_SOLDER.md) (JLCPCB PCBA + plug/screw only). Fit audit: [`docs/FIT_CHECK.md`](docs/FIT_CHECK.md).
+
 ## Install
 
 1. Install [Geode](https://geode-sdk.org/install).
