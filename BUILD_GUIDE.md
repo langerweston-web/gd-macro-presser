@@ -49,17 +49,18 @@ You will:
 | Buck converter 12 V → 5 V (Mini360 or LM2596) | 1 | Safe 5 V for the ESP32 |
 | 0.96" SSD1306 OLED (I2C) | 1 | Tiny screen for menus |
 | Tactile buttons (12×12 mm is fine) | 3 | Up / Down / Select |
-| **M3 × 55–70 mm axle** (or threaded rod) | 1 | Common finger-lever pivot |
-| M3 locknuts + washers | 4 | Axle ends |
-| Light extension springs ~10–15 mm **or** rubber bands | 3 | Lever return |
+| **3 mm steel rod (or M3 threaded rod), cut to 89 mm** | 1 | Common finger-lever axle (slides in from the left wall) |
+| 4-40 × 1/4" pan-head screws | 3 | Fix each `solenoid_yoke` to the #412 plunger end |
+| M3 × 12 screws + M3 nuts | 3 + 3 | Yoke cross-pin through each finger's crank slot |
 | microSD SPI module + microSD card (FAT32) | 1 | Stores macros |
 | TEMT6000 or LDR light sensor module | 1 | Sees the flash on screen |
 | Screw terminals, jumper wires, breadboard **or** the custom PCB | — | Connecting things |
 | Foam/rubber discs ~**5 mm × 2 mm** | 3 | Soft tip faces (or print `soft_tip_tpu` in TPU) |
-| **Adhesive foam/rubber feet ~10–12 mm** | **4** | Corner bumper pockets under the square body |
+| **Rubber feet Ø12 mm** | **4** | Corner bumper pockets under the square body |
 | Optional thin foam sheet ~110×110×1–2 mm | 1 | Base mat (use `foam_base_mat.stl` as cut guide) |
-| **Adhesive felt/rubber dots ~6–8 mm** | **≥24** | Quiet end stops (lever + plunger, top & bottom) — furniture-pad packs work |
-| M3 × 8–12 screws | ~12 | Lid + **3× solenoid inserts** into bay pattern |
+| M3 heat-set inserts (Ø4.0–4.2) + M3 × 6 screws | 4 + 4 | PCB standoffs |
+| M3 × 10 (self-tapping) screws | 4 | Lid into the corner bosses |
+| Hot glue or double-sided foam tape | — | Holds each #412 in its insert |
 | M3 screws & nuts, rubber feet, double-sided tape | assorted | Holding plastic together |
 | Optional: 20 mm suction cup | 1 | Holds the light sensor on the monitor |
 
@@ -88,23 +89,25 @@ Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local lib
 
 | File | Qty | Notes |
 | --- | ---: | --- |
-| `square_body.stl` | 1 | ≈ **120 × 120 × 53 mm** — generic solenoid bays + pad pockets |
+| `square_body.stl` | 1 | ≈ **120 × 144 × 55 mm** (incl. rear OLED pod) — see `docs/VERIFY_3D.md` |
 | `enclosure_lid.stl` | 1 | Plain lid (OLED is on the **rear** console) |
-| `finger_lever.stl` | **3** | Long finger (~**50 mm** past front); ribs; Ø5 tip + foam/felt pockets |
+| `finger_lever.stl` | **3** | Bell-crank finger (~**50 mm** past front); prints flat |
 | `soft_tip_tpu.stl` | **3** | Optional TPU soft tip (or foam disc in tip pocket) |
 | `foam_base_mat.stl` | 0–1 | Cut guide / optional TPU mat under the body |
 | `solenoid_insert_412.stl` | **3** | #412 mount insert (swap this STL to change actuators later) |
+| `solenoid_yoke.stl` | **3** | Screws onto the #412 plunger, pulls the finger crank |
+| `insert_spacer_1mm.stl` | ~12 | Rest-height trim (3 per channel nominal) |
 | `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet |
 | `quiet_plunger_tip.stl` | 3 | |
 | `damping_pad.stl` | 3 | or cut foam instead |
 | `key_saddle_1u.stl` (or wider) | 0–3 | Keep if you leave keycaps on |
 | `switch_stem_adapter_mx_std.stl` | **3** | **Replaces keycaps** (try `_tight` / `_loose` if fit is off) |
 | `switch_stem_adapter_mx_dish_std.stl` | 0–3 | Flat dished top instead of tip cup |
-| `switch_stem_adapter_choc_std.stl` | 0–3 | Kailh Choc v1 boards only |
+| `switch_stem_adapter_choc_std.stl` | 0–3 | Kailh Choc v1 boards only (male prongs) |
 | `sensor_holder.stl` | 1 | |
 | `sensor_suction_ring.stl` | 0–1 | |
 
-**Also buy:** 1× **M3×55–70 mm axle**, locknuts/washers, 3× light return springs (or rubber bands), **felt dots ~6–8 mm**, optional **keycap puller**.
+**Also buy:** 1× **3 mm rod cut to 89 mm** (axle), 3× **4-40 × 1/4"** screws, 3× **M3 × 12 + nuts**, 4× M3 heat-set inserts + M3 × 6, 4× M3 × 10 lid screws, optional **keycap puller**. No return springs: the #412 has its own.
 
 Settings: **PLA+ or PETG**, **0.2 mm** layers, body **20–25%** infill (**≥3 walls**), levers **40%+**. Floor on bed — **no arm supports**. Details: `cad/PRINT_NOTES.txt`.
 
@@ -198,34 +201,31 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 ## Step 4 — Assemble the 3D parts
 
-1. **Quiet stop pads + feet (do this first — cuts the click)**  
-   - Stick **adhesive felt/rubber dots (~6–8 mm)** into every recessed pad pocket:  
-     - On each `finger_lever`: plunger strike face, underside of strike block, tip-arm stop faces.  
-     - On `square_body` travel stops: top & bottom (input side + near front exit).  
-     - On each `solenoid_insert_412`: plunger extend (front) and retract (rear) pockets.  
-   - Press **~5×2 mm foam/rubber discs** into each fingertip pocket, **or** print/fit `soft_tip_tpu` (TPU).  
-   - Stick **4× 10–12 mm foam feet** into the corner recesses under the body; optional thin foam mat in the underside outline.  
-   - Trim any overhang so the lever still swings freely. You want the **felt/foam** to hit, not bare plastic.
+1. **Soft tips + feet (quieter)**  
+   - Push a `soft_tip_tpu` (TPU) onto each finger's square stub (or glue a ~5 × 2 mm foam disc on).  
+   - Stick **4× Ø12 rubber feet** into the corner recesses under the body. The foam mat is optional.  
+   - Optional: a felt dot on each insert stop block softens the return click.
 
 2. **Solenoid inserts (swappable mounts)**  
-   - Seat each Adafruit **#412** into a `solenoid_insert_412` (**plunger toward −Y / front**). Bolt the #412 tabs to the insert with M3.  
-   - Drop each insert into a body bay (19.05 mm pitch). Screw the insert to the bay’s **2×2 M3 pattern** (or use the longitudinal slot for an odd actuator later).  
-   - To swap actuators later: print a new insert STL that matches the bay screw pattern — leave the square body alone.
+   - Screw a `solenoid_yoke` onto each #412 plunger end (the spring end, 4-40 × 1/4").  
+   - Lay each **#412** in a `solenoid_insert_412` with the plunger and yoke pointing to the **front**. Fix it with hot glue or foam tape.  
+   - Slide each insert between the floor ribs. Put **3×** `insert_spacer_1mm` between the front stop block and the insert (fewer spacers = fingertip lower).  
+   - To swap actuators later, print a new insert. The body stays the same.
 
 3. **Square body + levers**  
    - Screw the ESP32 carrier PCB onto the **rear** standoffs inside `square_body` (clear of the rear OLED console and the front solenoids).  
-   - Slide each `finger_lever` into its floor/front slot so the pivot hole lines up with the axle tunnel.  
-   - Pass one **M3×55–70 mm axle** through the side wall → all three levers → other wall; secure with washers + locknuts.  
-   - Hook a light **return spring** (or rubber band) from each lever hook to the matching post on the crossbar.  
+   - Drop each `finger_lever` into its pivot-beam slot, with the crank pointing down between the yoke cheeks and the arm out through the front-wall notch.  
+   - Push the **3 mm × 89 mm rod** in through the left-wall hole, through the beam and all three levers. A dab of glue or tape over the hole keeps it in.  
+   - Push an **M3 × 12** through each yoke and the crank slot, then add a nut (finger tight, the pin must turn freely).  
    - Route coil wires to the MOSFET terminals; keep them clear of the levers.  
-   - **Rear OLED console (back wall, opposite the fingers):** seat the 0.96" SSD1306 on the internal standoffs behind the angled window (~**25°** up). Push UP/DN/SEL through the three holes below the screen. Route SDA/SCL/VCC/GND along the rear wire trough to the PCB — stays clear of pivots and solenoids.  
+   - **Rear OLED console (back wall, opposite the fingers):** slide the 0.96" SSD1306 (pins at the top) down the pod's side rails onto the ledge behind the angled window (~**25°** lean-back). Drop the 3× 12×12 buttons into their locators behind the three holes below the screen. Route SDA/SCL/VCC/GND along the rear wire trough to the PCB — stays clear of pivots and solenoids.  
    - USB / barrel / SD exit the **right** side wall (rear is for the display).  
-   - Close with plain `enclosure_lid` + corner M3. Add rubber feet.  
-   - Height: stack `height_shim_*` under feet, or nudge tip angle slightly, so fingertips just clear the keys. Place the box so you can read the rear screen from above/behind while fingers reach over the keys in front.
+   - Close with `enclosure_lid` + 4× M3 × 10 into the corner bosses.  
+   - Height: each `insert_spacer_1mm` you remove lowers the fingertip ≈ 2 mm (add one to raise it). `height_shim_*` under the feet raise everything. Aim for the tip ≈ 0.5 mm above the adapter. Place the box so you can read the rear screen from above/behind while fingers reach over the keys in front.
 
 4. **Soft tips**  
-   - Press a foam/rubber disc into each `quiet_plunger_tip`.  
-   - Push each tip onto the lever’s **Ø5 mm stub** (not onto the solenoid shaft).
+   - Already done in step 1 (`soft_tip_tpu` on the square stub).  
+   - The legacy `quiet_plunger_tip` also fits the stub with a drop of glue. Never put a tip on the solenoid shaft.
 
 5. **Key targets — pick one**
 

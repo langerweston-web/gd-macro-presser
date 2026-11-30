@@ -28,6 +28,7 @@ tip_bore = plunger_shaft_d + 0.15;
 pad_pocket_d = 5.5;       // foam/rubber disc diameter
 pad_pocket_h = 2.4;       // depth for ~2 mm pad
 pad_lip = 0.6;            // retaining lip under pad
+quiet_od = 7.4;           // v2.7.1: 7.0 left a 0.75 mm rim / 0.9 mm bore wall
 
 /* [Export] */
 // "saddle" | "tip" | "quiet_tip" | "preview"
@@ -46,11 +47,11 @@ module key_saddle() {
                 for (x = [-w/2 - lip_inset, w/2 - 1.0 + lip_inset])
                     translate([x, -d/2 + 1, -lip_h])
                         cube([1.0, d - 2, lip_h + saddle_t]);
-                if (w < 40) {
-                    for (y = [-d/2 - lip_inset, d/2 - 1.0 + lip_inset])
-                        translate([-w/2 + 1, y, -lip_h])
-                            cube([w - 2, 1.0, lip_h + saddle_t]);
-                }
+                // long-side lips on every size (v2.7.1: the spacebar plate
+                // used to be a 112 mm unsupported bridge between the end lips)
+                for (y = [-d/2 - lip_inset, d/2 - 1.0 + lip_inset])
+                    translate([-w/2 + 1, y, -lip_h])
+                        cube([w - 2, 1.0, lip_h + saddle_t]);
             }
             translate([0, 0, saddle_t])
                 cylinder(h=target_h, d=target_od);
@@ -87,27 +88,27 @@ module quiet_plunger_tip() {
     body_h = tip_len - pad_pocket_h;
     difference() {
         union() {
-            cylinder(h=body_h, d=tip_od);
+            cylinder(h=body_h, d=quiet_od);
             // thin retaining rim around pad
-            translate([0, 0, body_h])
+            translate([0, 0, body_h - eps])
                 difference() {
-                    cylinder(h=pad_pocket_h, d=tip_od);
+                    cylinder(h=pad_pocket_h + eps, d=quiet_od);
                     translate([0, 0, pad_lip])
                         cylinder(h=pad_pocket_h, d=pad_pocket_d);
                 }
             // seating flange mid-body
             translate([0, 0, body_h - 3])
-                cylinder(h=1.5, d=tip_od + 1.4);
+                cylinder(h=1.5, d=quiet_od + 1.4);
         }
         translate([0, 0, -eps])
             cylinder(h=body_h - 1.2, d=tip_bore);
         // glue window
-        translate([-0.6, tip_od/2 - 1.2, 2])
+        translate([-0.6, quiet_od/2 - 1.2, 2])
             cube([1.2, 3, 4]);
     }
 }
 
-if (part == "saddle") key_saddle();
+if (part == "saddle") translate([0, 0, lip_h]) key_saddle();   // lips on the bed
 else if (part == "tip") plunger_tip();
 else if (part == "quiet_tip") quiet_plunger_tip();
 else {

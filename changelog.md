@@ -1,5 +1,32 @@
 # Changelog
 
+## v2.7.1
+
+- **3D verification:** every STL and the full assembly were re-checked at rest and at full stroke. Results are in [`docs/VERIFY_3D.md`](docs/VERIFY_3D.md), and you can re-run them with `tools/verify_3d.py`. Now: 23/23 STLs are single watertight bodies and there are 0 collisions.
+- **Drive fixed (v2.7.0 could not press a key):** bell-crank fingers, plus a new `solenoid_yoke` screwed onto the #412 plunger (it *pulls*), an M3 cross-pin in a slack slot, and a downward tip stub. Tip travel ≈ 3.9 mm; tip force ≈ 50–260 gf.
+- **Collisions fixed:**
+  - inserts 22 → 17.4 mm wide (they overlapped at 19.05 pitch)
+  - PCB standoffs grounded
+  - PCB moved 1.5 mm off the rear-left lid boss
+  - axle path and lid-screw pilot re-cut through the front-left boss
+  - lid lip notched around the bosses
+- **Ports aligned to the real PCB parts:** USB cable notch, Ø11.5 barrel teardrop on the jack axis, and an SD module ledge with the slot level with its socket.
+- **Rear OLED pod:** leans back 25°, has 27×27 OLED rails and 12×12 button locators, and prints without supports.
+- **Stem adapters:**
+  - skirt removed, since it hit the switch housing
+  - MX std socket 4.10/1.35 (tight 4.04/1.28, loose 4.20/1.45)
+  - Choc v1 now has male prongs
+  - exported deck-down
+- **Printability:**
+  - flat lever and flipped lid
+  - foot recesses moved off the R10 corners and made 1.6 mm deep
+  - foam-mat bridge removed
+  - saddles get long-side lips and sit on the bed
+  - `quiet_plunger_tip` is manifold, Ø7.4
+- New STLs: `solenoid_yoke`, `insert_spacer_1mm`. Rest-height trim: 1 mm spacers (±5.9 mm at the tip).
+- New hardware: 3 mm × 89 mm rod, 3× 4-40 × 1/4", 3× M3 × 12 + nuts, 4× M3 heat-set + M3 × 6, 4× M3 × 10. Return springs and felt dots are no longer needed.
+- `fit_check.scad` and `assembly_preview.scad` rewritten (part selector, `pose` 0/1, section view). Previews re-rendered.
+
 ## v2.7.0
 
 - **No-solder build path:** JLCPCB PCBA BOM + CPL in `hardware/jlcpcb/` (AO3400A / SS14 / JST-XH / KF301 / barrel; honest `TODO-verify` for ESP32 females); kid guide [`docs/NO_SOLDER.md`](docs/NO_SOLDER.md) + wiring [`docs/no_solder_wiring.png`](docs/no_solder_wiring.png)
