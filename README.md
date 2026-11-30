@@ -253,24 +253,28 @@ Level auto-upload names: `<levelId>_<sanitizedName>.pam` on the SD `/macros/` fo
 
 STLs in `cad/stl/`, sources in `cad/`, previews in `cad/previews/`. Re-export: `cad/export_stls.sh` (binary STLs).
 
-**Square body + long finger “hands”** (~30 mm past the front wall). Three #412 solenoids on **swappable inserts**; levers tap keys at **19.05 mm** pitch. Felt stop pads, foam tip discs / TPU tips, and corner foam feet cut click/desk noise. Optional **Quiet mode** soft-lands with 25 kHz PWM (default OFF — recalibrate if enabled).
+**Square body + long finger “hands”** (~**50 mm** past the front wall). Three #412 solenoids on **swappable inserts**; levers tap MX stem adapters (or saddles) at **19.05 mm** pitch. Felt stop pads, foam tip discs / TPU tips, and corner foam feet cut click/desk noise. Optional **Quiet mode** soft-lands with 25 kHz PWM (default OFF — recalibrate if enabled).
 
 | STL | Role |
 | --- | --- |
 | `square_body` | ≈ **120 × 120 × 53 mm** — bays, long finger slots, foot/mat pockets |
-| `enclosure_lid` | 120×120 lid (OLED window + 3 buttons) |
-| `finger_lever` ×3 | Long finger-like levers; tip foam pocket + felt pockets |
+| `enclosure_lid` | Plain 120×120 lid (OLED is on the **rear** angled console) |
+| `finger_lever` ×3 | Long finger-like levers (~50 mm reach) with stiffening ribs |
 | `soft_tip_tpu` ×3 | Optional TPU soft tip |
 | `foam_base_mat` | Optional cut guide / mat |
 | `solenoid_insert_412` ×3 | #412 mount insert (swap to change actuators) |
 | `height_shim_2mm` / `_4mm` | Optional foot shims |
 | `quiet_plunger_tip` ×3 | Alternate tip |
-| `key_saddle_*` ×3 | Strike targets on keycaps |
+| `switch_stem_adapter_mx_*` ×3 | **Replaces keycaps** (MX stem; tight/std/loose + dish) |
+| `switch_stem_adapter_choc_std` | Optional Kailh Choc v1 |
+| `key_saddle_*` ×0–3 | Only if you keep keycaps |
 | `sensor_holder` (+ suction ring) | Screen optical sensor |
 
-**Buy:** felt dots **~6–8 mm** (≥24), foam feet **~10–12 mm** (×4), tip foam **~5×2 mm** (×3) or TPU filament.
+**Buy:** felt dots **~6–8 mm** (≥24), foam feet **~10–12 mm** (×4), tip foam **~5×2 mm** (×3) or TPU filament; optional keycap puller.
 
-**Lever math (v2.6.1):** \(L_\mathrm{in}=38\,\mathrm{mm}\), \(L_\mathrm{out}=46\,\mathrm{mm}\), ratio ≈ **1.21**, reach past front ≈ **30 mm** → ~3.9 mm tip travel. Extra latency ≈ **4–8 ms**; **recalibrate** lead after changing levers or Quiet mode.
+**Stem adapter (v2.6.2):** MX cross ≈ **4.0 mm**, arms ≈ **1.22 mm**, boss **Ø5.5**, depth **3.8 mm**, overall height ≈ **7.4 mm** with tip cup. Pull keycaps → push adapter on stem → seat fingertip in cup.
+
+**Lever math (v2.6.2):** \(L_\mathrm{in}=51\,\mathrm{mm}\), \(L_\mathrm{out}=62\,\mathrm{mm}\), ratio ≈ **1.22**, reach past front ≈ **50 mm** → ~3.9 mm tip travel; \(F_\mathrm{tip}\approx F_{412}/1.22\) (hundreds of gf vs MX 45–60 gf). Extra latency ≈ **6–12 ms**; **recalibrate** lead.
 
 Print `square_body` floor-down (no arm supports). Levers: 40%+ infill. See `cad/PRINT_NOTES.txt`.
 

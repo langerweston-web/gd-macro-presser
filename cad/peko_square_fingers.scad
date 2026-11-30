@@ -3,15 +3,15 @@
 // Everything in one ~120×120 box: ESP32/PCB/OLED/SD + 3× #412
 // solenoids + long pivoting finger levers (hands reach past front).
 //
-// Lever math (side view) — lengthened “hands”:
-//   axle_y = 16 mm from front face → tip past wall ≈ 30 mm
-//   L_in  = 38 mm  (pivot → plunger contact)  [moved attach back]
-//   L_out = 46 mm  (pivot → fingertip)
-//   ratio = L_out/L_in ≈ 1.21
+// Lever math (side view) — long “hands” (v2.6.2):
+//   axle_y = 12 mm from front face → tip past wall ≈ 50 mm
+//   L_in  = 51 mm  (pivot → plunger contact)
+//   L_out = 62 mm  (pivot → fingertip)
+//   ratio = L_out/L_in ≈ 1.22
 //   usable plunger stroke ≈ 3.2 mm → tip travel ≈ 3.9 mm
-//   F_tip ≈ F_plunger / 1.21  (force held vs short-lever v2.6.0)
-//   Stops limit tip to ~3.5–4.0 mm.
-//   Added latency ≈ 4–8 ms (longer/heavier finger) — recalibrate lead.
+//   F_tip ≈ F_plunger / 1.22  (≥45–60 gf MX with #412 mid-stroke)
+//   Stops limit tip to ~3.5–4.0 mm. Stiffening ribs on output arm.
+//   Added latency ≈ 6–12 ms (longer finger) — recalibrate lead.
 //
 // Exports: body | lid | finger | insert | shim | soft_tip | foam_mat | preview | cutaway
 // Quieting: felt pads, foam feet, soft tip pocket / TPU tip, Quiet-mode PWM.
@@ -54,6 +54,17 @@ vent_slot_w = 1.8;
 vent_count = 5;
 vent_pitch = 4.5;
 
+/* [Rear OLED console — back wall, opposite fingers] */
+// Screen faces up+back so it’s readable from above/behind the box.
+oled_tilt = 25.0;          // degrees from vertical (top tips outward/up)
+oled_win_w = 28.0;
+oled_win_h = 16.0;
+oled_bezel_w = 52.0;
+oled_bezel_h = 42.0;
+oled_protrude = 10.0;      // how far the console sticks past the rear wall
+btn_d = 8.2;
+btn_pitch = 16.0;
+
 /* [Adafruit #412] */
 sol_W = 14.0;              // across pitch (X)
 sol_H = 17.0;              // vertical (Z)
@@ -82,24 +93,26 @@ bay_screw_d = 3.2;
 pad_d = 7.0;               // pocket diameter for 6–8 mm dots
 pad_t = 1.6;               // pocket depth (dot thickness ~1–2 mm)
 
-/* [Lever geometry — long finger / hand] */
-// Tip reaches ~30 mm past the front wall (target 25–35 mm).
-// Pivot moved forward; plunger attach moved back so ratio stays ~1.21
-// (keeps ~3.9 mm tip travel and similar force to the short v2.6.0 lever).
-L_in = 38.0;               // pivot → plunger pad
-L_out = 46.0;              // pivot → tip center
-lever_t = 3.4;             // thickness (along X / pitch)
-lever_beam_w = 7.5;        // beam height in Z near knuckle
+/* [Lever geometry — longer finger / hand (v2.6.2)] */
+// Tip reaches ~50 mm past the front wall.
+// Pivot forward + plunger attach farther back keeps ratio ~1.22
+// (~3.9 mm tip travel; F_tip ≈ F/#412 / 1.22 ≫ MX 45–60 gf).
+L_in = 51.0;               // pivot → plunger pad
+L_out = 62.0;              // pivot → tip center
+lever_t = 3.6;             // thickness (along X / pitch) — stiffer
+lever_beam_w = 8.0;        // beam height in Z near knuckle
 pivot_d = 3.2;             // M3 axle clearance
 tip_stub_d = 5.0;          // press-fit quiet tip (same as #412 shaft)
 tip_stub_len = 8.0;
 tip_foam_d = 5.0;          // ~5 mm foam/rubber disc in tip face
 tip_foam_t = 2.0;          // ~2 mm thick
-axle_y = 16.0;             // absolute Y from front face to axle center
+axle_y = 12.0;             // absolute Y from front face to axle center
 axle_z = 10.0;             // from floor top to axle center
-// reach_past_front = L_out - axle_y ≈ 30 mm
+// reach_past_front = L_out - axle_y ≈ 50 mm
 finger_slot_clear = 1.2;
 return_hook = true;
+rib_h = 2.2;               // vertical stiffening ribs on long finger
+rib_t = 1.2;
 
 /* [Height shim] */
 shim_t = 2.0;
@@ -208,23 +221,79 @@ module soft_tip_tpu() {
 }
 
 module port_cuts() {
-    // Rear wall (Y = outer_size): USB + barrel + SD
-    translate([outer_size/2 - usb_w/2, outer_size - wall - eps, floor_t + 6])
-        cube([usb_w, wall + 2*eps, usb_h]);
-    translate([outer_size/2 + 22, outer_size - wall - eps, floor_t + 7])
-        rotate([-90, 0, 0]) cylinder(h = wall + 2*eps, d = barrel_d);
-    translate([wall + 8, outer_size - wall - eps, floor_t + 4])
-        cube([sd_slot_w, wall + 2*eps, sd_slot_h]);
-    // Side cable slot (MOSFET / solenoid harness)
+    // Ports moved to RIGHT side wall — rear wall is for OLED console
+    translate([outer_size - wall - eps, outer_size/2 - usb_w/2, floor_t + 6])
+        cube([wall + 2*eps, usb_w, usb_h]);
+    translate([outer_size - wall - eps, outer_size/2 + 18, floor_t + 7])
+        rotate([0, 90, 0]) cylinder(h = wall + 2*eps, d = barrel_d);
+    translate([outer_size - wall - eps, wall + 10, floor_t + 4])
+        cube([wall + 2*eps, sd_slot_w, sd_slot_h]);
+    // Left side cable slot (MOSFET / solenoid harness)
     translate([-eps, outer_size/2 - cable_slot_w/2, floor_t + 10])
         cube([wall + 2*eps, cable_slot_w, cable_slot_h]);
-    // Vents left/right
+    // Vents left/right (keep clear of right-side ports)
     for (side = [0, 1]) {
         x = side ? outer_size - wall - eps : -eps;
-        for (i = [0:vent_count-1])
-            translate([x, wall + 28 + i*vent_pitch, floor_t + 22])
-                cube([wall + 2*eps, vent_slot_w, vent_slot_l]);
+        for (i = [0:vent_count-1]) {
+            y = wall + 28 + i*vent_pitch;
+            if (!(side == 1 && y > outer_size/2 - 20 && y < outer_size/2 + 30))
+                translate([x, y, floor_t + 22])
+                    cube([wall + 2*eps, vent_slot_w, vent_slot_l]);
+        }
     }
+}
+
+// Rear (back) wall console: OLED + UP/DN/SEL, angled slightly up.
+module rear_oled_console_solid() {
+    cx = outer_size/2;
+    z0 = floor_t + 14;
+    w = oled_bezel_w;
+    h = oled_bezel_h;
+    d = oled_protrude;
+    top_out = d + (h * 0.45) * tan(oled_tilt);
+    // Bond to outer rear face only (avoid overlapping shell wall)
+    translate([cx - w/2, outer_size - 0.2, z0])
+        hull() {
+            cube([w, 0.4, h]);
+            translate([2, d, 2])
+                cube([w - 4, 0.4, h * 0.5]);
+            translate([4, top_out, h - 2])
+                cube([w - 8, 0.4, 2]);
+        }
+}
+
+module rear_oled_face_cuts() {
+    cx = outer_size/2;
+    z0 = floor_t + 14;
+    // Window + buttons through wedge and rear wall (single pass)
+    translate([cx - oled_win_w/2, outer_size - wall - 1, z0 + oled_bezel_h - oled_win_h - 8])
+        cube([oled_win_w, wall + oled_protrude + 6, oled_win_h]);
+    for (i = [0:2])
+        translate([cx + (i - 1)*btn_pitch, outer_size - wall - 1, z0 + 9])
+            rotate([-90, 0, 0])
+                cylinder(h = wall + oled_protrude + 6, d = btn_d);
+}
+
+module rear_oled_internal() {
+    // One fused shelf + posts (no hollow differences) — drill M2 later if needed
+    cx = outer_size/2;
+    z0 = floor_t + 14;
+    yw = outer_size - wall;
+    // Mount shelf attached to rear wall + floor riser
+    hull() {
+        translate([cx - 22, yw - 10, floor_t])
+            cube([44, 10, 2.5]);
+        translate([cx - 18, yw - 1, z0 + 4])
+            cube([36, 1, 28]);
+    }
+    // OLED corner bumps (solid)
+    for (dx = [-10, 10], dz = [8, 22])
+        translate([cx + dx, yw - 3, z0 + dz])
+            cube([4, 3, 4], center = true);
+    // Button backers
+    for (i = [0:2])
+        translate([cx + (i - 1)*btn_pitch - 3, yw - 3, z0 + 6])
+            cube([6, 3, 6]);
 }
 
 // Pivot towers — common M3 axle through all three levers
@@ -338,8 +407,8 @@ module finger_slots() {
 }
 
 module pcb_standoffs() {
-    // PCB sits in rear half, raised above wiring
-    origin = [wall + 6, outer_size - wall - pcb_w - 4, floor_t + 4];
+    // PCB sits in rear half, clear of rear OLED console + solenoids
+    origin = [wall + 6, outer_size - wall - pcb_w - 14, floor_t + 4];
     translate(origin) {
         for (h = pcb_hole_xy)
             translate([h[0], h[1], 0])
@@ -415,6 +484,8 @@ module square_body() {
             pcb_standoffs();
             if (return_hook) return_spring_bosses();
             travel_stops();
+            rear_oled_console_solid();
+            rear_oled_internal();
         }
         foot_recesses();
         foam_mat_outline_cut();
@@ -422,6 +493,7 @@ module square_body() {
         finger_slots();
         for (i = [0:2]) solenoid_bay_cut(i);
         stop_pad_pockets();
+        rear_oled_face_cuts();
         // Axle access holes on side walls
         translate([-eps, axle_y, floor_t + axle_z])
             rotate([0, 90, 0]) cylinder(h = wall + 2*eps, d = pivot_d + 0.3);
@@ -431,25 +503,38 @@ module square_body() {
 }
 
 module case_lid() {
+    // Plain lid — OLED/buttons live on the rear console (v2.6.2)
     difference() {
         union() {
             chamfered_rounded_square(outer_size, lid_t, corner_r, 1.2);
-            // lip
             translate([wall, wall, -lip])
                 rounded_square(inner_size - 0.3, lip, max(0.5, corner_r - wall));
         }
-        // OLED window (centered forward of rear)
-        translate([outer_size/2 - 14, outer_size - 38, -eps])
-            cube([28, 16, lid_t + lip + 1]);
-        // Three button holes
-        for (i = [0:2])
-            translate([outer_size/2 - 18 + i*18, outer_size - 18, -eps])
-                cylinder(h = lid_t + lip + 1, d = 8.2);
-        // Screw holes
         for (p = screw_pts())
             translate([p[0], p[1], -eps])
                 cylinder(h = lid_t + lip + 1, d = m3);
+        // Lightening / cable peek slot near rear (optional access)
+        translate([outer_size/2 - 8, outer_size - 22, -eps])
+            cube([16, 6, lid_t + lip + 1]);
     }
+}
+
+module ghost_rear_oled() {
+    // Preview: screen + buttons on rear console (angled up)
+    cx = outer_size/2;
+    z0 = floor_t + 14;
+    color("Black", 0.9)
+        translate([cx - oled_win_w/2, outer_size + oled_protrude - 1.5,
+                   z0 + oled_bezel_h - oled_win_h - 8])
+            cube([oled_win_w, 1.4, oled_win_h]);
+    color("LightBlue", 0.55)
+        translate([cx - oled_win_w/2 + 1, outer_size + oled_protrude - 1.2,
+                   z0 + oled_bezel_h - oled_win_h - 7])
+            cube([oled_win_w - 2, 0.9, oled_win_h - 2]);
+    for (i = [0:2])
+        color("DarkSlateGray")
+            translate([cx + (i - 1)*btn_pitch, outer_size + oled_protrude - 1, z0 + 9])
+                sphere(d = 7);
 }
 
 // Finger lever — print ×3. Long finger-like hand past the case front.
@@ -494,6 +579,27 @@ module finger_lever() {
             // Plunger strike pad block
             translate([-lever_t/2, L_in - 4, -5])
                 cube([lever_t, 8, 12]);
+            // Stiffening ribs along long output arm (top + bottom) — cut flex
+            hull() {
+                translate([-rib_t/2, -2, tip_w/2 - 0.5])
+                    cube([rib_t, 2, rib_h]);
+                translate([-rib_t/2, -L_out + 6, tip_w/2 - 1.2])
+                    cube([rib_t, 2, rib_h * 0.7]);
+            }
+            hull() {
+                translate([-rib_t/2, -2, -tip_w/2 - rib_h + 0.5])
+                    cube([rib_t, 2, rib_h]);
+                translate([-rib_t/2, -L_out + 6, -tip_w/2 - rib_h * 0.7 + 1.2])
+                    cube([rib_t, 2, rib_h * 0.7]);
+            }
+            // Side web ribs (X) for torsion stiffness
+            for (sx = [-1, 1])
+                hull() {
+                    translate([sx * (lever_t/2 - 0.2), -4, -1])
+                        cube([0.9, 2, mid_w * 0.7], center = true);
+                    translate([sx * (lever_t/2 - 0.4), -L_out * 0.7, -1.2])
+                        cube([0.7, 2, tip_w * 0.8], center = true);
+                }
             if (return_hook)
                 translate([0, 6, knuckle/2 + 1]) sphere(d = 5.5);
         }
@@ -505,7 +611,7 @@ module finger_lever() {
         translate([0, L_in, 5.5 - pad_t]) pad_pocket();
         translate([0, L_in, -5]) pad_pocket();
         // Felt pad pockets on tip arm (mate with case stops near front wall)
-        // Local Y of front-wall stop ≈ -(axle_y - wall - 5) ≈ -(16-2.6-5)=−8.4
+        // Local Y of front-wall stop ≈ -(axle_y - wall - 5)
         translate([0, -(axle_y - wall - 5), -tip_w/2 - 0.5]) pad_pocket();
         translate([0, -(axle_y - wall - 5), tip_w/2 - pad_t + 0.5]) pad_pocket();
         // Soft tip face: ~5×2 mm foam/rubber disc pocket at stub end
@@ -591,6 +697,7 @@ module assembly_preview() {
         ghost_lever(i);
         ghost_felt_pads(i);
     }
+    ghost_rear_oled();
     // Axle
     color("DimGray")
         translate([wall - 2, axle_y, floor_t + axle_z])

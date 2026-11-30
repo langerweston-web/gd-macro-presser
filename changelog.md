@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.6.2
+
+- **Longer fingers:** reach past front ≈ **50 mm** (\(L_\mathrm{in}/L_\mathrm{out}=51/62\), ratio ≈ **1.22**); stiffening ribs; tip travel ≈ 3.9 mm; tip force ≫ MX 45–60 gf; +**6–12 ms** latency
+- **Rear OLED console:** SSD1306 + UP/DN/SEL on the **back wall** (opposite fingers), angled **~25° up** for reading from above/behind; USB/SD/barrel moved to the right side wall
+- **Switch stem adapters** replace keycaps: MX cross socket (tight/std/loose + dish top) and optional **Kailh Choc v1** variant
+- Low cup / dish top so the finger tip cannot slip; height ~7.4 mm (MX) so ≈3.9 mm finger travel still actuates (~2 mm) and near-bottoms (~4 mm)
+- Height note: bare stem is lower than a keycap — use/remove `height_shim_2mm` under the presser feet to match; saddles still available if you keep keycaps
+- Docs/BOM/BUILD_GUIDE: keycap-puller install step; rear OLED notes; new STLs + previews
+
 ## v2.6.1
 
 - **Longer finger levers (“hands”):** tip reaches **~30 mm** past the front wall; finger-like tapered shape; pitch still 19.05 mm

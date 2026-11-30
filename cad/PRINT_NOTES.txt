@@ -1,4 +1,4 @@
-Peko Actuator — 3D print / order notes (v2.6.1 — long finger-lever body)
+Peko Actuator — 3D print / order notes (v2.6.2 — stem adapters + long fingers)
 ======================================================================
 
 No printer? Upload the STLs in stl/ to JLC3DP, Craftcloud, or similar.
@@ -7,27 +7,30 @@ Prefer PLA+ or PETG for the body and levers. **TPU** for soft_tip_tpu / foam_bas
 SQUARE BODY (LONG FINGERS PAST FRONT)
 -------------------------------------
 File: square_body.stl
-Envelope: **≈ 120 × 120 × 53.2 mm** body (+ fingers ~30 mm past front)
+Envelope: **≈ 120 × 120 × 53.2 mm** body (+ fingers ~50 mm past front)
   - 3× #412 on modular inserts; common M3 axle @ **19.05 mm** pitch
   - Long finger slots; 10–12 mm foam foot pockets; foam-mat outline
-  - OLED window + 3 button holes on lid; SD/USB/barrel on rear wall
+  - **Rear OLED console** (back wall, opposite fingers): window + UP/DN/SEL,
+    face tilted ~25° up for reading from above/behind; internal standoffs + wire trough
+  - USB / barrel / SD on the **right** side wall (rear reserved for display)
 
-Lid: enclosure_lid.stl
-Finger lever: finger_lever.stl — **print 3×** (long hand shape)
+Lid: enclosure_lid.stl — plain (no OLED cutouts)
+Finger lever: finger_lever.stl — **print 3×** (long hand shape + ribs)
 soft_tip_tpu.stl — **print 3× in TPU** (or use 5×2 mm foam discs)
 foam_base_mat.stl — optional cut guide / TPU mat
 Height shims (optional): height_shim_2mm.stl / height_shim_4mm.stl
 
-LEVER MATH (v2.6.1 longer hands)
--------------------------------
-  axle_y = 16 mm from front face
-  L_in  = 38 mm (pivot → plunger pad)
-  L_out = 46 mm (pivot → fingertip)
-  reach past front wall ≈ **30 mm** (L_out − axle_y)
-  ratio = 46/38 ≈ **1.21**
+LEVER MATH (v2.6.2 — ~50 mm reach)
+---------------------------------
+  axle_y = 12 mm from front face
+  L_in  = 51 mm (pivot → plunger pad)
+  L_out = 62 mm (pivot → fingertip)
+  reach past front wall ≈ **50 mm** (L_out − axle_y)
+  ratio = 62/51 ≈ **1.22**
   usable plunger stroke ≈ 3.2 mm → tip travel ≈ **3.9 mm** (stops ≈ 3.5–4 mm)
-  F_tip ≈ F_plunger / 1.21  (force held vs short v2.6.0 lever)
-  Added latency from longer finger ≈ **4–8 ms** — recalibrate lead.
+  F_tip ≈ F_#412 / 1.22  — with ~5 N mid-stroke ≈ **400+ gf** (MX needs 45–60 gf)
+  Stiffening: top/bottom + side ribs on output arm; lever_t 3.6 mm
+  Added latency ≈ **6–12 ms** — recalibrate lead.
 
 RETURN SPRING
 -------------
@@ -66,12 +69,27 @@ QUANTITY (one full 3-key kit)
 3× soft_tip_tpu.stl          ★ TPU tip (or foam disc in tip pocket)
 3× solenoid_insert_412.stl   ★ swappable #412 mount
 0–1× foam_base_mat.stl       (cut guide / optional mat)
-0–4× height_shim_2mm/4mm     (feet height tweak)
+0–4× height_shim_2mm/4mm     (feet height tweak — also for stem-adapter height)
 3× quiet_plunger_tip.stl     (alternate tip; Ø5 stub)
 3× damping_pad.stl           (optional foam under case / keys)
-3× key_saddle_*.stl          (match key widths; often 3× 1u)
+0–3× key_saddle_*.stl        (only if keeping keycaps)
+3× switch_stem_adapter_mx_std.stl   ★ replaces keycaps (also _tight / _loose / _dish)
+0–3× switch_stem_adapter_choc_std.stl  (Kailh Choc v1)
 1× sensor_holder.stl
 1× sensor_suction_ring.stl   (optional)
+
+SWITCH STEM ADAPTER (v2.6.2)
+----------------------------
+Source: peko_switch_stem_adapter.scad
+MX (std): cross ≈ 4.0 mm, arm ≈ 1.22 mm, boss Ø5.5, socket depth 3.8 mm,
+          top Ø11 × 3.6 mm with Ø5.4 × 2.0 tip cup → overall ≈ **7.4 mm**
+Fits: tight (−0.08), std (0), loose (+0.12) on cross/arm
+Choc v1: smaller ± stem, socket depth 2.8, overall ≈ 6.0 mm
+Print: flat on top face or boss-down; 0.12–0.16 mm layers help the cross.
+Resin: start with _tight or _std. FDM: often _loose.
+Height vs keycap: bare stem is lower; adapter recovers ~7.4 mm. Tune with
+height_shim_2mm under presser feet. Finger travel ≈ 3.9 mm still hits MX
+actuation (~2 mm) and approaches bottom-out (~4 mm).
 
 HARDWARE (not printed) — ADDITIONS FOR v2.6
 -------------------------------------------
@@ -114,6 +132,6 @@ and easier for most print services.
 
 SOURCES
 -------
-OpenSCAD: peko_square_fingers.scad (primary), peko_key_adapter.scad,
-          peko_sensor_holder.scad, assembly_preview.scad
+OpenSCAD: peko_square_fingers.scad (primary), peko_switch_stem_adapter.scad,
+          peko_key_adapter.scad, peko_sensor_holder.scad, assembly_preview.scad
 Regenerate: ./export_stls.sh   (emits binary STLs)

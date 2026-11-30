@@ -87,19 +87,22 @@ Upload the files in `cad/stl/` to a print service (JLC3DP, Craftcloud, local lib
 | File | Qty | Notes |
 | --- | ---: | --- |
 | `square_body.stl` | 1 | ≈ **120 × 120 × 53 mm** — generic solenoid bays + pad pockets |
-| `enclosure_lid.stl` | 1 | OLED window + 3 buttons |
-| `finger_lever.stl` | **3** | Long finger (~30 mm past front); Ø5 tip + foam/felt pockets |
+| `enclosure_lid.stl` | 1 | Plain lid (OLED is on the **rear** console) |
+| `finger_lever.stl` | **3** | Long finger (~**50 mm** past front); ribs; Ø5 tip + foam/felt pockets |
 | `soft_tip_tpu.stl` | **3** | Optional TPU soft tip (or foam disc in tip pocket) |
 | `foam_base_mat.stl` | 0–1 | Cut guide / optional TPU mat under the body |
 | `solenoid_insert_412.stl` | **3** | #412 mount insert (swap this STL to change actuators later) |
 | `height_shim_2mm.stl` (or `_4mm`) | 0–4 | Optional under feet |
 | `quiet_plunger_tip.stl` | 3 | |
 | `damping_pad.stl` | 3 | or cut foam instead |
-| `key_saddle_1u.stl` (or wider) | 3 | |
+| `key_saddle_1u.stl` (or wider) | 0–3 | Keep if you leave keycaps on |
+| `switch_stem_adapter_mx_std.stl` | **3** | **Replaces keycaps** (try `_tight` / `_loose` if fit is off) |
+| `switch_stem_adapter_mx_dish_std.stl` | 0–3 | Flat dished top instead of tip cup |
+| `switch_stem_adapter_choc_std.stl` | 0–3 | Kailh Choc v1 boards only |
 | `sensor_holder.stl` | 1 | |
 | `sensor_suction_ring.stl` | 0–1 | |
 
-**Also buy:** 1× **M3×55–70 mm axle**, locknuts/washers, 3× light return springs (or rubber bands), **felt dots ~6–8 mm**.
+**Also buy:** 1× **M3×55–70 mm axle**, locknuts/washers, 3× light return springs (or rubber bands), **felt dots ~6–8 mm**, optional **keycap puller**.
 
 Settings: **PLA+ or PETG**, **0.2 mm** layers, body **20–25%** infill (**≥3 walls**), levers **40%+**. Floor on bed — **no arm supports**. Details: `cad/PRINT_NOTES.txt`.
 
@@ -208,21 +211,31 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
    - To swap actuators later: print a new insert STL that matches the bay screw pattern — leave the square body alone.
 
 3. **Square body + levers**  
-   - Screw the ESP32 carrier PCB onto the **rear** standoffs inside `square_body` (OLED/buttons face up with the lid).  
+   - Screw the ESP32 carrier PCB onto the **rear** standoffs inside `square_body` (clear of the rear OLED console and the front solenoids).  
    - Slide each `finger_lever` into its floor/front slot so the pivot hole lines up with the axle tunnel.  
    - Pass one **M3×55–70 mm axle** through the side wall → all three levers → other wall; secure with washers + locknuts.  
    - Hook a light **return spring** (or rubber band) from each lever hook to the matching post on the crossbar.  
    - Route coil wires to the MOSFET terminals; keep them clear of the levers.  
-   - Seat the OLED in the lid window; poke the three buttons through. Close with `enclosure_lid` + corner M3. Add rubber feet.  
-   - Height: stack `height_shim_*` under feet, or nudge tip angle slightly, so fingertips just clear the keys.
+   - **Rear OLED console (back wall, opposite the fingers):** seat the 0.96" SSD1306 on the internal standoffs behind the angled window (~**25°** up). Push UP/DN/SEL through the three holes below the screen. Route SDA/SCL/VCC/GND along the rear wire trough to the PCB — stays clear of pivots and solenoids.  
+   - USB / barrel / SD exit the **right** side wall (rear is for the display).  
+   - Close with plain `enclosure_lid` + corner M3. Add rubber feet.  
+   - Height: stack `height_shim_*` under feet, or nudge tip angle slightly, so fingertips just clear the keys. Place the box so you can read the rear screen from above/behind while fingers reach over the keys in front.
 
 4. **Soft tips**  
    - Press a foam/rubber disc into each `quiet_plunger_tip`.  
    - Push each tip onto the lever’s **Ø5 mm stub** (not onto the solenoid shaft).
 
-5. **Key saddles**  
+5. **Key targets — pick one**
+
+   **A — Stem adapters (recommended, no keycap)**  
+   - Use a **keycap puller** to remove the three target keycaps.  
+   - Push a `switch_stem_adapter_mx_*` straight onto each Cherry MX stem (cross aligned). Start with **`_std`**; if FDM is tight use `_loose`, if resin is sloppy use `_tight`. Choc boards: `switch_stem_adapter_choc_std`.  
+   - Seat the soft fingertip into the adapter’s top cup (or on the dish variant).  
+   - **Height:** without a keycap the top is lower. The adapter is ~**7.4 mm** tall (MX) so it recovers part of a keycap’s height. If the finger sits **high**, add `height_shim_2mm` under the presser feet; if it sits **low** / bottoms too early, remove shims or nudge the box back slightly. Finger travel ≈ **3.9 mm** still covers MX actuation (~2 mm) and near-bottom (~4 mm).
+
+   **B — Keep keycaps (saddles)**  
    - Stick a `key_saddle` on each target keycap with double-sided tape.  
-   - Place the **box just behind** the key row so the three fingertips hit the saddle cups at 19.05 mm pitch.
+   - Place the box so fingertips hit the saddle cups at 19.05 mm pitch.
 
 6. **Light sensor**  
    - Snap the sensor into `sensor_holder`.  
@@ -230,7 +243,7 @@ You may still use USB for programming. For real play, prefer the buck 5 V so USB
 
 Peek at `cad/previews/assembly_preview.png`, `cutaway.png`, and `square_body.png`.
 
-**Lever note (v2.6.1):** fingers reach **~30 mm** past the front; \(L_\mathrm{in}/L_\mathrm{out}=38/46\), ratio ≈ **1.21**, tip travel ≈ 3.9 mm. Longer hands add ≈ **4–8 ms** — run **Calibrate** after assembly. Optional **Quiet mode** adds a bit more; recalibrate when you turn it on.
+**Lever note (v2.6.2):** fingers reach **~50 mm** past the front; \(L_\mathrm{in}/L_\mathrm{out}=51/62\), ratio ≈ **1.22**, tip travel ≈ 3.9 mm; tip force ≫ MX 45–60 gf. Longer hands add ≈ **6–12 ms** — run **Calibrate** after assembly. Optional **Quiet mode** adds a bit more; recalibrate when you turn it on.
 
 ---
 
@@ -243,7 +256,7 @@ Peek at `cad/previews/assembly_preview.png`, `cutaway.png`, and `square_body.png
 3. Confirm no wobble; a small weight on the box helps on slick desks.  
 4. Plug in **12 V**, then confirm the OLED wakes up.
 
-On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the long fingertip should tap ~30 mm past the front. **System** shows FW **2.6.1**. Optional: **Calibrate → Quiet0/1/2** for soft landing (recalib after).
+On the OLED (**v2.5+ menu**): **UP/DN** move, **SEL** choose, **long-press SEL** = back. Open **Test** → fire CH0 — the long fingertip should tap the stem adapter (or saddle) ~**50 mm** past the front. **System** shows FW **2.6.2**. Optional: **Calibrate → Quiet0/1/2** for soft landing (recalib after).
 
 ---
 
